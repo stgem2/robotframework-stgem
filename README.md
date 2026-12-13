@@ -1,7 +1,7 @@
 # robotframework-stgem
 
 A Robot Framework keyword library for testing requirements of cyber-physical systems with
-[stgem](https://github.com/stgem2/stgem). Implemented by Claude Code.
+[stgem](https://github.com/stgem2/stgem). This is a proof of concept under development. Implemented by Claude Code.
 
 A test names a system under test (SUT) and one
 requirement in signal temporal logic (STL). It then either runs hand-picked inputs, or lets stgem
