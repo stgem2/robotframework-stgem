@@ -59,8 +59,7 @@ Cruise Control Respects Speed Limit
 
 ## Install
 
-Needs Python 3.11+. Installs stgem 2.1.4 or a later 2.x release from PyPI, which pulls in
-PyTorch and TensorFlow.
+Needs Python 3.11+. Installs stgem 2.1.4 or a later 2.x release from PyPI.
 
 ```sh
 pip install robotframework-stgem
