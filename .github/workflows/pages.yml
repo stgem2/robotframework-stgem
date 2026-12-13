@@ -1,0 +1,50 @@
+# Publishes the project site to GitHub Pages on every push to main:
+#   /                     keyword documentation (libdoc)
+#   /STGEMLibrary.html    the same, at the URL in pyproject.toml
+#   /demo/                the fuel injection demo page, with Robot's log and report
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Keyword documentation
+        # libdoc only imports the keyword module, which needs Robot Framework, not stgem.
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python robotframework
+          mkdir -p _site
+          PYTHONPATH=src .venv/bin/python -m robot.libdoc STGEMLibrary _site/STGEMLibrary.html
+          cp _site/STGEMLibrary.html _site/index.html
+      - name: Demo page
+        run: cp -r website _site/demo
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site/
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

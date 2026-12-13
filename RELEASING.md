@@ -4,8 +4,9 @@
 
 1. Create the GitHub repository (assumed: `stgem2/robotframework-stgem`; if it lives elsewhere,
    update `[project.urls]` in `pyproject.toml`) and push this project to it.
-2. In the repository settings, create the environments `pypi`, `testpypi` and `github-pages`,
-   and set **Pages > Source** to **GitHub Actions**.
+2. In the repository settings, create the environments `pypi` and `testpypi`. GitHub Pages is
+   already set to deploy from GitHub Actions: `pages.yml` publishes the keyword docs and the demo
+   page on every push to `main`.
 3. On [pypi.org](https://pypi.org/manage/account/publishing/) and
    [test.pypi.org](https://test.pypi.org/manage/account/publishing/), add a *pending trusted
    publisher* for project `robotframework-stgem`: owner and repository as above, workflow
@@ -37,8 +38,7 @@
    git tag v0.1.0 && git push origin main v0.1.0
    ```
 
-   The tag runs the tests, checks it matches the package version, publishes to PyPI and
-   deploys the keyword documentation (libdoc) to GitHub Pages.
+   The tag runs the tests, checks it matches the package version and publishes to PyPI.
 
 ## What is in the package
 

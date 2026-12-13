@@ -7,6 +7,7 @@ search for an input that violates the requirement, with random sampling or a gen
 such as OGAN. A violation fails the test, with the counterexample in the message.
 
 Keyword reference: [STGEMLibrary](https://stgem2.github.io/robotframework-stgem/STGEMLibrary.html).
+Demo: [validating a fuel injection controller](https://stgem2.github.io/robotframework-stgem/demo/).
 
 ```robot
 *** Settings ***
