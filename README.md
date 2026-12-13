@@ -93,6 +93,7 @@ the [results are here](https://stgem2.github.io/robotframework-stgem/demo/).
 
 ```sh
 .venv/bin/python -m pytest             # unit tests (utest/)
+./atest/run_atest.sh                   # acceptance tests (atest/): keyword behaviour, errors, policies
 ./demo_fuel_injection/run_demo.sh      # end-to-end: each test must end with its documented status
 ```
 

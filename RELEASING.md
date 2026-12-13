@@ -20,6 +20,7 @@
 
    ```sh
    .venv/bin/python -m pytest
+   ./atest/run_atest.sh
    ./demo_fuel_injection/run_demo.sh
    rm -rf dist && uv build && uvx twine check --strict dist/*
    ```

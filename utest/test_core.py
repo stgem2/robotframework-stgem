@@ -47,7 +47,7 @@ def test_spec_rules():
     with pytest.raises(CampaignError, match="min"):
         spec.add_feature(FeatureSpec("b", "real", 1, 1), output=True)
     spec.set_requirement("a > 0")
-    with pytest.raises(CampaignError, match="One STL formula"):
+    with pytest.raises(CampaignError, match="one STL formula per search"):
         spec.set_requirement("a > 1")
     spec.sut_kind = "keyword"
     spec.executions = 5

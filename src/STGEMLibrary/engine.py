@@ -169,8 +169,8 @@ def build_exploit_generator(name: str | None, sut: SystemUnderTest):
         return as_Generator(str(name), sut)
     module_name, _, attr = str(name).rpartition(".")
     if not module_name:
-        raise CampaignError(f"Unknown exploit generator '{name}'; use OGAN, WOGAN, Diffusion, None "
-                            f"or a class path.")
+        raise CampaignError(f"Unknown search strategy '{name}'; use Uniform, LHS, Halton, OGAN, WOGAN, "
+                            f"Diffusion or a class path.")
     return getattr(importlib.import_module(module_name), attr)()
 
 

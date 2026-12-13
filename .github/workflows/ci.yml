@@ -25,10 +25,12 @@ jobs:
           uv pip install --python .venv/bin/python -e ".[test]"
       - name: Unit tests
         run: .venv/bin/python -m pytest
+      - name: Acceptance tests (each test must end with its documented status)
+        run: ./atest/run_atest.sh
       - name: Fuel injection demo (end-to-end, checks each test's documented status)
         run: ./demo_fuel_injection/run_demo.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: demo-results-${{ matrix.python }}
-          path: results/demo_fuel_injection
+          name: results-${{ matrix.python }}
+          path: results/

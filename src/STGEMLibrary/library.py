@@ -339,7 +339,7 @@ class STGEMLibrary:
     def _result(self, result):
         result = result if result not in (None, "") else self.last_result
         if result is None:
-            raise CampaignError("No campaign result. Run 'Run Test Search' first.")
+            raise CampaignError("No test search result. Run 'Run Test Search' first.")
         return result
 
     def _artifact_dir(self, name: str, test: str | None = None) -> str:

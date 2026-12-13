@@ -83,7 +83,7 @@ class CampaignSpec:
     def set_requirement(self, stl: str) -> None:
         if self.requirement is not None:
             raise CampaignError(
-                "This campaign already has a requirement. One STL formula per test is supported.")
+                "This test search already has a requirement. Use one STL formula per search.")
         if not stl.strip():
             raise CampaignError("The STL requirement is empty.")
         self.requirement = stl
