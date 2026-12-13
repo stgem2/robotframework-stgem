@@ -1,0 +1,10 @@
+# Local environment and run output
+.venv/
+results/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# packaging
+dist/

@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robotframework-stgem"
+dynamic = ["version"]
+description = "Robot Framework keyword library for requirement falsification with stgem"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ivan Porres" }]
+keywords = [
+    "robotframework",
+    "testing",
+    "falsification",
+    "cyber-physical systems",
+    "signal temporal logic",
+    "generative AI",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: Robot Framework",
+    "Framework :: Robot Framework :: Library",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = [
+    "robotframework>=6.1",
+    "stgem>=2.1.4,<3",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "robotstatuschecker"]
+
+[project.urls]
+Homepage = "https://github.com/stgem2/robotframework-stgem"
+Documentation = "https://stgem2.github.io/robotframework-stgem/STGEMLibrary.html"
+Source = "https://github.com/stgem2/robotframework-stgem"
+Issues = "https://github.com/stgem2/robotframework-stgem/issues"
+Changelog = "https://github.com/stgem2/robotframework-stgem/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/STGEMLibrary/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/STGEMLibrary"]
+
+[tool.hatch.build.targets.sdist]
+# The library, its unit tests and the files needed to build and test it.
+# The demo and the website stay in the repository only.
+include = ["/src/STGEMLibrary", "/utest", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+exclude = ["/.gitignore"]
+
+[tool.pytest.ini_options]
+testpaths = ["utest"]
+addopts = "-p no:cacheprovider"

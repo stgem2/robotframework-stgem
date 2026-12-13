@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Using stgem OGAN to validate a fuel injection controller</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering test report a colleague can audit end to end
+   IDEA a calibration test sheet: the measured trace against its tolerance band, then the evidence
+   PICTURE the falsifying scenario: air-fuel ratio leaving its band, throttle beneath on the same time axis
+   COLOUR white ground, near-black ink, vermilion for the violation, steel blue for random search
+   TYPE Sofia Sans Condensed 800 display + Instrument Sans text + JetBrains Mono code
+   LAYOUT laptop: title and key figures across the top, chart full width beneath; phone: title, figures, chart stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141110,#f3ede9);--muted:light-dark(#625b57,#a99f99);--rule:light-dark(#e3dedb,#2e2623);--band:light-dark(#eef4ec,#18241a);--bandline:light-dark(#9cc29a,#3f6b44);--red:light-dark(#e8401a,#ff6a42);--blue:light-dark(#2f6f8f,#79b3d1);--code:light-dark(#f7f5f3,#1a1412);--kw:light-dark(#9b2c0f,#ff9a7a);--str:light-dark(#2d6b3a,#8fd19e);--com:light-dark(#8a827d,#7f7570);--var:light-dark(#2f5f8f,#8cc0e8)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(34px,4.6vw,54px);max-width:24ch}
+h2{font-size:clamp(28px,3vw,38px);margin-bottom:12px}
+h3{font-size:18px;margin:28px 0 8px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit;text-underline-offset:3px}
+.muted{color:var(--muted)}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.lede{font-size:18px;margin-top:14px;max-width:58ch}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;border-top:2px solid var(--ink);padding-top:12px}
+.figs b{display:block;font:800 clamp(34px,4vw,48px)/1 "Sofia Sans Condensed",sans-serif;letter-spacing:-.02em}
+.figs b.red{color:var(--red)}
+.figs span{font-size:14px;color:var(--muted);display:block;margin-top:6px}
+nav{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:28px;padding-block:10px;border-block:1px solid var(--rule);font-weight:600;font-size:15px}
+nav a{text-decoration:none}
+nav a:hover{text-decoration:underline}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#rob{height:340px}
+#ce-plot{height:clamp(440px,44vw,520px)}
+svg text{font:13px "Instrument Sans",sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .lab{fill:var(--ink);font-weight:600}
+svg .redt{fill:var(--red);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;background:var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.key td:first-child,.key th:first-child{white-space:nowrap;width:1%;padding-right:24px}
+.key td:first-child code{overflow-wrap:normal}
+#results-rows td:first-child{min-width:24ch}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--rule);border-radius:6px;padding:14px 16px;margin:0;line-height:1.5;overflow-x:auto}
+.src{max-height:640px;overflow:auto}
+.src .ln{display:inline-block;width:3.2ch;color:var(--com);user-select:none;text-align:right;margin-right:1.6ch}
+.kw{color:var(--kw);font-weight:600}.st{color:var(--str)}.cm{color:var(--com);font-style:italic}.vr{color:var(--var)}.sec{color:var(--kw);font-weight:600}
+.stl{font:600 clamp(18px,2.4vw,26px)/1.3 "JetBrains Mono",monospace;background:var(--code);border-left:4px solid var(--ink);padding:18px 20px;margin:6px 0 18px;overflow-x:auto;white-space:nowrap}
+.pill{display:inline-block;font-weight:600;font-size:13px;padding:2px 9px;border-radius:99px;color:#fff;background:var(--ink)}
+.pill.fail{background:var(--red)}
+.pill.pass{background:light-dark(#2e7d32,#3f9b45)}
+.diagram{overflow-x:auto}
+.diagram svg{display:block;min-width:700px;width:100%;height:auto}
+.diagram text{font-size:13px;stroke-width:0}
+.tabs{display:flex;gap:4px;margin-bottom:-1px;flex-wrap:wrap}
+.tabs button{font:600 14px "Instrument Sans",sans-serif;padding:9px 14px;border:1px solid var(--rule);border-bottom:none;background:var(--bg);color:var(--muted);border-radius:6px 6px 0 0;cursor:pointer;min-height:40px}
+.tabs button[aria-selected=true]{background:var(--code);color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--blue)}
+.note{border-left:3px solid var(--red);padding:4px 0 4px 14px;margin:16px 0}
+.links{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.links a{display:inline-block;border:1.5px solid var(--ink);padding:9px 16px;border-radius:6px;font-weight:600;text-decoration:none;min-height:44px}
+.links a:hover{background:var(--ink);color:var(--bg)}
+footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
+@media(max-width:900px){.top,.cols{grid-template-columns:minmax(0,1fr)}.cols{gap:8px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.figs{gap:12px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:none;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:600}.stack.key td:first-child,#results-rows td:first-child{width:auto;min-width:0;padding-right:0}}
+</style>
+</head>
+<body>
+
+
+<header class="band" style="padding-bottom:12px">
+<div class="wrap">
+  <h1>Using stgem OGAN to validate a fuel injection controller</h1>
+  <nav><a href="#sut">1 System under test</a><a href="#requirement">2 Requirement</a><a href="#robot">3 Robot Framework test</a><a href="#results">4 Results</a><a href="#reproduce">Reproduce</a></nav>
+</div>
+</header>
+
+<section class="band" id="sut">
+<div class="wrap">
+  <h2>1 · The system under test: a fuel injection loop with a miscalibration</h2>
+  <p>The SUT, <code>fuel_injection.py</code>, is a closed-loop Python model of port fuel injection in a spark-ignition engine. It is loosely based on the ARCH-COMP <em>abstract fuel control</em> benchmark. The engine (plant) and the engine control unit's fuel software (controller) are separate classes. They meet only through the sensor readings and the fuel command.</p>
+  <div class="diagram" role="img" aria-label="Block diagram of the closed loop between the engine plant and the fuel controller">
+  <svg viewBox="0 0 980 352">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>
+    <rect x="130" y="18" width="830" height="150" rx="10" fill="var(--code)" stroke="var(--rule)"/>
+    <text x="146" y="42" class="lab" style="font-size:15px">EnginePlant: the physical engine</text>
+    <rect x="130" y="204" width="830" height="134" rx="10" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+    <text x="146" y="324" class="lab" style="font-size:15px">FuelController: the engine control unit's fuel software</text>
+    <g fill="var(--bg)" stroke="var(--ink)" stroke-width="1.2">
+      <rect x="150" y="62" width="150" height="80" rx="8"/><rect x="340" y="62" width="150" height="80" rx="8"/>
+      <rect x="530" y="62" width="150" height="80" rx="8"/><rect x="790" y="62" width="150" height="80" rx="8"/>
+      <rect x="150" y="224" width="200" height="56" rx="8"/><rect x="390" y="224" width="270" height="56" rx="8" stroke="var(--red)" stroke-width="2"/><rect x="700" y="224" width="200" height="56" rx="8"/>
+    </g>
+    <text x="225" y="90" text-anchor="middle" class="lab">Throttle body</text><text x="225" y="110" text-anchor="middle">20 deg/s slew limit</text><text x="225" y="128" text-anchor="middle">0.1 s lag</text>
+    <text x="415" y="90" text-anchor="middle" class="lab">Intake manifold</text><text x="415" y="110" text-anchor="middle">air-flow map f(θ)</text><text x="415" y="128" text-anchor="middle">lag 0.12 s × 1000/rpm</text>
+    <text x="605" y="90" text-anchor="middle" class="lab">Port wall film</text><text x="605" y="110" text-anchor="middle">x = 0.30 wets the wall</text><text x="605" y="128" text-anchor="middle">evaporates, τ = 0.45 s</text>
+    <text x="865" y="90" text-anchor="middle" class="lab">Cylinder + lambda</text><text x="865" y="110" text-anchor="middle">AFR = air / fuel</text><text x="865" y="128" text-anchor="middle">sensor 0.1 s delay</text>
+    <text x="250" y="248" text-anchor="middle" class="lab">Air-path model</text><text x="250" y="267" text-anchor="middle">same map and lag</text>
+    <text x="525" y="248" text-anchor="middle" class="redt">Wall-film compensation</text><text x="525" y="267" text-anchor="middle">calibrated for x̂ = 0.28 (defect)</text>
+    <text x="800" y="248" text-anchor="middle" class="lab">PI trim</text><text x="800" y="267" text-anchor="middle">on sensed AFR error</text>
+    <g fill="none" stroke="var(--ink)" stroke-width="1.4">
+      <path d="M20 102H148" marker-end="url(#ar)"/><path d="M300 102H338" marker-end="url(#ar)"/>
+      <path d="M415 62V50H850V60" marker-end="url(#ar)"/><path d="M680 102H788" marker-end="url(#ar)"/>
+      <path d="M225 142V222" marker-end="url(#ar)"/><path d="M350 252H388" marker-end="url(#ar)"/>
+      <path d="M865 142V180H948V252H902" marker-end="url(#ar)"/><path d="M700 252H662" marker-end="url(#ar)"/>
+    </g>
+    <path d="M605 224V144" fill="none" stroke="var(--red)" stroke-width="1.8" marker-end="url(#arr)"/>
+    <text x="20" y="92">pedal</text><text x="20" y="124">THROTTLE</text>
+    <text x="233" y="190">throttle position</text><text x="613" y="190" class="redt">fuel command</text>
+    <text x="940" y="196" text-anchor="end">sensed AFR</text>
+    <text x="632" y="44" text-anchor="middle">air</text><text x="700" y="92">fuel</text>
+    <text x="857" y="160" text-anchor="end" class="lab">AFR output</text>
+  </svg></div>
+  <div class="cols" style="margin-top:26px">
+    <div>
+      <h3>The planted defect</h3>
+      <p>The controller injects extra fuel to make up for the fuel that sticks to the intake port wall, using its model of the wall film. That model is calibrated for <b>28 %</b> wall wetting, but the real port wets <b>30 %</b>. With the right calibration (<code>x_hat=0.30</code>, the SUT <code>fuel_injection_calibrated</code>) the air-fuel ratio stays at exactly 14.7. With the defect, every throttle change causes a short lean (tip-in) or rich (tip-out) swing, until the PI loop catches up.</p>
+      <h3>Inputs and output</h3>
+      <div class="scroll"><table class="stack key"><thead><tr><th>Name</th><th>stgem feature</th><th>Range</th></tr></thead><tbody>
+        <tr><td data-l="Name"><code>THROTTLE</code> input</td><td data-l="Feature">PiecewiseConstantSignal, 10 pieces of 5 s</td><td data-l="Range">8.8 to 70 deg</td></tr>
+        <tr><td data-l="Name"><code>ENGINE_SPEED</code> input</td><td data-l="Feature">Real</td><td data-l="Range">900 to 1100 rpm</td></tr>
+        <tr><td data-l="Name"><code>AFR</code> output</td><td data-l="Feature">Signal, every 0.05 s for 50 s</td><td data-l="Range">10 to 20</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <h3>One 10 ms step of the loop</h3>
+<pre><span class="kw">for</span> i <span class="kw">in</span> range(n):
+    plant.move_throttle(pedal[i])
+    fuel_cmd = controller.step(plant.sensors())
+    afr[i] = plant.inject(fuel_cmd)</pre>
+      <p class="muted" style="margin-top:10px">The controller reads the throttle position before deciding how much fuel to inject. That is why the plant step has two phases.</p>
+    </div>
+  </div>
+  <h3>Source: fuel_injection.py</h3>
+  <pre class="src" id="src-py"></pre>
+</div>
+</section>
+
+<section class="band" id="requirement" style="background:var(--code)">
+<div class="wrap">
+  <h2>2 · The requirement: keep the mixture within about 3 % of stoichiometric</h2>
+  <div class="stl" id="stl-text"></div>
+  <div class="cols">
+    <div>
+      <div class="scroll"><table class="key"><tbody>
+        <tr><td><code>always[11,50]</code></td><td>at every time from 11 s (after warm-up) to the end of the 50 s scenario</td></tr>
+        <tr><td><code>|AFR - 14.7|</code></td><td>the distance of the air-fuel ratio from stoichiometric 14.7</td></tr>
+        <tr><td><code>&lt; 0.455</code></td><td>stays below 0.455, about ±3.1 %</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <p>stgem scores each test by the <b>robustness</b> of this formula: how far the worst moment of the scenario is from breaking it. The library scales robustness to 0–1 using the output range, and 0 means falsified. The searches try to drive robustness down.</p>
+      <p>The tolerance is set so that most scenarios stay inside the band. Only some sequences of large throttle changes leave it, so a violation is hard to hit by chance.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="robot">
+<div class="wrap">
+  <h2>3 · The Robot Framework test</h2>
+  <p>The campaign is written in ordinary Robot Framework syntax with <code>STGEMLibrary</code>, the keyword library of <code>robotframework-stgem</code>. Behind <code>Run Test Search</code>, a stgem <code>TestSuiteGenerator</code> subclass (<code>RobotTestSuiteGenerator</code>) runs the search and reports each executed test to the Robot log. The test fails when a counterexample is found.</p>
+  <div class="cols">
+    <div>
+      <div class="scroll"><table class="key"><thead><tr><th>Keyword</th><th>What it does</th></tr></thead><tbody>
+        <tr><td><code>Use Python SUT</code></td><td>the annotated function <code>fuel_injection</code>; its argument and return annotations are the stgem features</td></tr>
+        <tr><td><code>Set Requirement</code></td><td><code>STLRobustness</code> goal</td></tr>
+        <tr><td><code>Set Search Strategy</code></td><td><code>Uniform</code>: uniform random sampling only; <code>OGAN    exploration=0.2</code>: uniform random for 20 % of the budget, then OGAN</td></tr>
+        <tr><td><code>Set Budget</code></td><td><code>ExecutionCount(n) &amp; WallTime(900)</code></td></tr>
+        <tr><td><code>Run Test</code></td><td>runs the SUT once on hand-picked inputs and evaluates the requirement; fails on a violation</td></tr>
+        <tr><td><code>Run Test Search</code></td><td>runs the search; stops at the first violation</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <p>The suite follows a test session in three steps. First, three <b>hand-picked test cases</b> a test engineer might write, each one <code>Run Test</code> with a fixed throttle profile: steady cruise, a tip-in and tip-out, and full throttle followed by idle. All three stay inside the band, the last one only just. Then <b>random search</b> runs 300 simulations. Finally <b>OGAN</b> gets the same seed, budget and requirement, so it starts with the same <span class="v-shared"></span> random samples before it generates its own tests.</p>
+      <p class="muted">Each test's <code>[Documentation]</code> holds its expected status. <code>run_demo.sh</code> checks that with robotstatuschecker on a copy of the output, so the report itself keeps the real red and green.</p>
+    </div>
+  </div>
+  <h3>Source: fuel_injection.robot</h3>
+  <pre class="src" id="src-robot"></pre>
+</div>
+</section>
+
+<section class="band" id="results" style="background:var(--code)">
+<div class="wrap">
+  <h2>4 · Results: the same budget, a different outcome</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Test</th><th>Status</th><th>Search</th><th class="num">Runs</th><th>Message</th></tr></thead><tbody id="results-rows"></tbody></table></div>
+
+  <h3>The counterexample</h3>
+  <p>The input OGAN generated, simulation <span id="ce-idx"></span>: the requested throttle signal, 10 pieces of 5 s, at <b id="ce-speed"></b> rpm. <span id="ce-text"></span></p>
+  <div id="ce-plot" class="fig" role="img" aria-label="Counterexample: the requested throttle input signal, above the air-fuel ratio output leaving its tolerance band on the same time axis"></div>
+  <div class="legend"><span><i style="background:var(--ink);height:2.5px"></i>requested throttle (stgem input)</span><span><i style="background:var(--blue)"></i>throttle plate</span><span><i></i>air-fuel ratio (stgem output)</span><span><i style="background:var(--red)"></i>outside the band</span><span><i style="height:8px;background:var(--band);border:1px dashed var(--bandline)"></i>tolerance band, checked from 11 s</span></div>
+
+  <h3>Robustness of every simulation</h3>
+  <p id="rob-text"></p>
+  <div id="rob" class="fig" role="img" aria-label="Scaled robustness per simulation for OGAN and random search"></div>
+  <div class="legend"><span><i style="height:8px;width:8px;border-radius:50%;background:var(--ink)"></i>shared exploration, simulations 1–<span class="v-shared"></span></span><span><i style="height:8px;width:8px;border-radius:50%;background:var(--red)"></i>OGAN-generated tests</span><span><i style="height:8px;width:8px;border-radius:50%;background:var(--blue)"></i>random search</span></div>
+
+  <h3>The Robot Framework output</h3>
+  <p>These are the log and report Robot Framework produced in this simulation, unchanged. The log shows every executed test, the campaign summary and the robustness plot.</p>
+  <div class="links"><a href="robot/log.html">Open log.html</a><a href="robot/report.html">Open report.html</a></div>
+</div>
+</section>
+
+<section class="band" id="reproduce">
+<div class="wrap">
+  <h2>Reproduce it</h2>
+  <div class="cols">
+<pre>uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e ".[test]"
+./demo_fuel_injection/run_demo.sh
+open results/demo_fuel_injection/log.html</pre>
+    <p>The demo takes about 25 s on a laptop. It uses stgem 2.1.4 from PyPI (source: <a href="https://github.com/stgem2/stgem">github.com/stgem2/stgem</a>). The tests use seed <span class="v-seed"></span>. While designing the demo, 300-simulation campaigns over seeds 1 to 6 broke the requirement 5 times out of 6 with OGAN and once with random search.</p>
+  </div>
+</div>
+</section>
+
+<footer class="band"><div class="wrap">robotframework-stgem proof of concept · results from the run of 13 December 2026 · SUT model is a simplified, self-contained Python model, not the ARCH-COMP Simulink benchmark.</div></footer>
+
+<script>
+{
+const D = {"requirement":"always[11,50](|AFR - 14.7| < 0.455)","tolerance":0.455,"seed":0,"budget":300,"tests":[{"name":"Test Case: Steady Cruise","status":"PASS","expected":"PASS","role":"hand-picked","search":"hand-picked input","sut":"fuel_injection","executions":1,"message":"Requirement held (robustness 1)."},{"name":"Test Case: Tip-In And Tip-Out","status":"PASS","expected":"PASS","role":"hand-picked","search":"hand-picked input","sut":"fuel_injection","executions":1,"message":"Requirement held (robustness 0.3983)."},{"name":"Test Case: Full Throttle Then Idle","status":"PASS","expected":"PASS","role":"hand-picked","search":"hand-picked input","sut":"fuel_injection","executions":1,"message":"Requirement held (robustness 0.0154)."},{"name":"Validate the Air-Fuel Ratio Requirement using random testing","status":"PASS","expected":"PASS","role":"random","search":"uniform random","sut":"fuel_injection.fuel_injection","executions":300,"message":"No violation in 300 executions; min robustness 0.008958."},{"name":"Validate the Air-Fuel Ratio Requirement using OGAN","status":"FAIL","expected":"FAIL","role":"ogan","search":"OGAN after 20% uniform random exploration","sut":"fuel_injection.fuel_injection","executions":72,"message":"Requirement falsified by test 72 after 72 executions (robustness 0)."}],"explore":60,"shared":60,"ogan":{"rob":[0.73914,0.30933,0.4317,0.656,0.40309,0.45945,0.20909,0.31958,0.09657,0.61665,0.68241,0.11517,0.72624,0.39607,0.33747,0.26999,0.16702,0.66269,0.47249,0.28208,0.56001,0.1409,0.55904,0.34731,0.29743,0.10002,0.55878,0.46972,0.49882,0.66667,0.24841,0.23074,0.5512,0.71223,0.76804,0.15691,0.15386,0.17156,0.28977,0.62041,0.23223,0.27161,0.61096,0.35186,0.70179,0.70005,0.43935,0.03671,0.13424,0.11577,0.3632,0.79151,0.51836,0.39228,0.27782,0.46549,0.71567,0.44236,0.58224,0.24979,0.02042,0.0426,0.02156,0.01963,0.01984,0.01961,0.01968,0.01961,0.01965,0.01961,0.01608,0.0],"first":72,"executions":72},"random":{"rob":[0.73914,0.30933,0.4317,0.656,0.40309,0.45945,0.20909,0.31958,0.09657,0.61665,0.68241,0.11517,0.72624,0.39607,0.33747,0.26999,0.16702,0.66269,0.47249,0.28208,0.56001,0.1409,0.55904,0.34731,0.29743,0.10002,0.55878,0.46972,0.49882,0.66667,0.24841,0.23074,0.5512,0.71223,0.76804,0.15691,0.15386,0.17156,0.28977,0.62041,0.23223,0.27161,0.61096,0.35186,0.70179,0.70005,0.43935,0.03671,0.13424,0.11577,0.3632,0.79151,0.51836,0.39228,0.27782,0.46549,0.71567,0.44236,0.58224,0.24979,0.4302,0.30601,0.16445,0.42795,0.46478,0.15152,0.73878,0.01484,0.09104,0.73734,0.6629,0.40222,0.20641,0.6841,0.03519,0.43465,0.60969,0.04442,0.4913,0.55224,0.48608,0.79268,0.24231,0.68353,0.20091,0.47403,0.52507,0.42081,0.53243,0.59695,0.37309,0.1898,0.11764,0.31594,0.48944,0.27228,0.09187,0.39855,0.21269,0.10327,0.31833,0.1681,0.00896,0.40824,0.11818,0.41108,0.68202,0.46004,0.67108,0.38261,0.22424,0.4553,0.05218,0.72247,0.64372,0.21186,0.13181,0.20511,0.38778,0.24946,0.30194,0.65703,0.53708,0.33191,0.20466,0.15216,0.59432,0.44669,0.44814,0.74651,0.75444,0.58083,0.66331,0.08325,0.26599,0.73775,0.58822,0.22506,0.50601,0.3345,0.46971,0.26715,0.38994,0.67753,0.19814,0.49979,0.71881,0.80654,0.21249,0.34871,0.62248,0.36171,0.47165,0.49647,0.18676,0.10503,0.43856,0.14002,0.42002,0.58462,0.34656,0.42155,0.48655,0.66538,0.13119,0.08213,0.40849,0.54588,0.41888,0.3235,0.21026,0.41709,0.14564,0.31147,0.36071,0.23712,0.26855,0.44938,0.51806,0.32467,0.69431,0.63911,0.53893,0.18153,0.01657,0.28051,0.02693,0.44976,0.52252,0.5031,0.6552,0.29759,0.6162,0.47739,0.22442,0.07567,0.82779,0.09366,0.12232,0.16752,0.68382,0.2395,0.48691,0.32538,0.34324,0.48161,0.53875,0.73527,0.07937,0.50509,0.37375,0.65561,0.3489,0.04524,0.64915,0.47104,0.44926,0.58901,0.14576,0.16063,0.05244,0.15071,0.36753,0.12896,0.12492,0.09248,0.20936,0.62249,0.60105,0.60596,0.44041,0.44334,0.11722,0.32183,0.55474,0.27929,0.37075,0.40867,0.1154,0.28483,0.6358,0.59047,0.65168,0.67505,0.5936,0.3222,0.45946,0.52172,0.33044,0.58535,0.46989,0.59748,0.44694,0.38127,0.1011,0.70131,0.43239,0.18591,0.61186,0.51222,0.44233,0.1903,0.30084,0.30532,0.13081,0.0744,0.20349,0.49145,0.40198,0.18134,0.57066,0.14922,0.65209,0.27847,0.69953,0.30556,0.65444,0.68169,0.68889,0.24675,0.41207,0.37745,0.52496,0.28041,0.25304,0.45266,0.6339,0.48549,0.54428,0.34883,0.81165,0.19224,0.28551,0.51265,0.19353,0.06719,0.56759,0.48327,0.01942,0.05215],"first":null,"executions":300,"best":103,"violations":0},"calibrated":{"executions":null,"min":null},"counterexample":{"pedal":[38.6155,8.8003,8.8072,8.8035,69.9999,8.8006,8.8094,64.528,8.8008,8.8048],"speed":1096.8,"t":[0.0,0.05,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55,0.6,0.65,0.7,0.75,0.8,0.85,0.9,0.95,1.0,1.05,1.1,1.15,1.2,1.25,1.3,1.35,1.4,1.45,1.5,1.55,1.6,1.65,1.7,1.75,1.8,1.85,1.9,1.95,2.0,2.05,2.1,2.15,2.2,2.25,2.3,2.35,2.4,2.45,2.5,2.55,2.6,2.65,2.7,2.75,2.8,2.85,2.9,2.95,3.0,3.05,3.1,3.15,3.2,3.25,3.3,3.35,3.4,3.45,3.5,3.55,3.6,3.65,3.7,3.75,3.8,3.85,3.9,3.95,4.0,4.05,4.1,4.15,4.2,4.25,4.3,4.35,4.4,4.45,4.5,4.55,4.6,4.65,4.7,4.75,4.8,4.85,4.9,4.95,5.0,5.05,5.1,5.15,5.2,5.25,5.3,5.35,5.4,5.45,5.5,5.55,5.6,5.65,5.7,5.75,5.8,5.85,5.9,5.95,6.0,6.05,6.1,6.15,6.2,6.25,6.3,6.35,6.4,6.45,6.5,6.55,6.6,6.65,6.7,6.75,6.8,6.85,6.9,6.95,7.0,7.05,7.1,7.15,7.2,7.25,7.3,7.35,7.4,7.45,7.5,7.55,7.6,7.65,7.7,7.75,7.8,7.85,7.9,7.95,8.0,8.05,8.1,8.15,8.2,8.25,8.3,8.35,8.4,8.45,8.5,8.55,8.6,8.65,8.7,8.75,8.8,8.85,8.9,8.95,9.0,9.05,9.1,9.15,9.2,9.25,9.3,9.35,9.4,9.45,9.5,9.55,9.6,9.65,9.7,9.75,9.8,9.85,9.9,9.95,10.0,10.05,10.1,10.15,10.2,10.25,10.3,10.35,10.4,10.45,10.5,10.55,10.6,10.65,10.7,10.75,10.8,10.85,10.9,10.95,11.0,11.05,11.1,11.15,11.2,11.25,11.3,11.35,11.4,11.45,11.5,11.55,11.6,11.65,11.7,11.75,11.8,11.85,11.9,11.95,12.0,12.05,12.1,12.15,12.2,12.25,12.3,12.35,12.4,12.45,12.5,12.55,12.6,12.65,12.7,12.75,12.8,12.85,12.9,12.95,13.0,13.05,13.1,13.15,13.2,13.25,13.3,13.35,13.4,13.45,13.5,13.55,13.6,13.65,13.7,13.75,13.8,13.85,13.9,13.95,14.0,14.05,14.1,14.15,14.2,14.25,14.3,14.35,14.4,14.45,14.5,14.55,14.6,14.65,14.7,14.75,14.8,14.85,14.9,14.95,15.0,15.05,15.1,15.15,15.2,15.25,15.3,15.35,15.4,15.45,15.5,15.55,15.6,15.65,15.7,15.75,15.8,15.85,15.9,15.95,16.0,16.05,16.1,16.15,16.2,16.25,16.3,16.35,16.4,16.45,16.5,16.55,16.6,16.65,16.7,16.75,16.8,16.85,16.9,16.95,17.0,17.05,17.1,17.15,17.2,17.25,17.3,17.35,17.4,17.45,17.5,17.55,17.6,17.65,17.7,17.75,17.8,17.85,17.9,17.95,18.0,18.05,18.1,18.15,18.2,18.25,18.3,18.35,18.4,18.45,18.5,18.55,18.6,18.65,18.7,18.75,18.8,18.85,18.9,18.95,19.0,19.05,19.1,19.15,19.2,19.25,19.3,19.35,19.4,19.45,19.5,19.55,19.6,19.65,19.7,19.75,19.8,19.85,19.9,19.95,20.0,20.05,20.1,20.15,20.2,20.25,20.3,20.35,20.4,20.45,20.5,20.55,20.6,20.65,20.7,20.75,20.8,20.85,20.9,20.95,21.0,21.05,21.1,21.15,21.2,21.25,21.3,21.35,21.4,21.45,21.5,21.55,21.6,21.65,21.7,21.75,21.8,21.85,21.9,21.95,22.0,22.05,22.1,22.15,22.2,22.25,22.3,22.35,22.4,22.45,22.5,22.55,22.6,22.65,22.7,22.75,22.8,22.85,22.9,22.95,23.0,23.05,23.1,23.15,23.2,23.25,23.3,23.35,23.4,23.45,23.5,23.55,23.6,23.65,23.7,23.75,23.8,23.85,23.9,23.95,24.0,24.05,24.1,24.15,24.2,24.25,24.3,24.35,24.4,24.45,24.5,24.55,24.6,24.65,24.7,24.75,24.8,24.85,24.9,24.95,25.0,25.05,25.1,25.15,25.2,25.25,25.3,25.35,25.4,25.45,25.5,25.55,25.6,25.65,25.7,25.75,25.8,25.85,25.9,25.95,26.0,26.05,26.1,26.15,26.2,26.25,26.3,26.35,26.4,26.45,26.5,26.55,26.6,26.65,26.7,26.75,26.8,26.85,26.9,26.95,27.0,27.05,27.1,27.15,27.2,27.25,27.3,27.35,27.4,27.45,27.5,27.55,27.6,27.65,27.7,27.75,27.8,27.85,27.9,27.95,28.0,28.05,28.1,28.15,28.2,28.25,28.3,28.35,28.4,28.45,28.5,28.55,28.6,28.65,28.7,28.75,28.8,28.85,28.9,28.95,29.0,29.05,29.1,29.15,29.2,29.25,29.3,29.35,29.4,29.45,29.5,29.55,29.6,29.65,29.7,29.75,29.8,29.85,29.9,29.95,30.0,30.05,30.1,30.15,30.2,30.25,30.3,30.35,30.4,30.45,30.5,30.55,30.6,30.65,30.7,30.75,30.8,30.85,30.9,30.95,31.0,31.05,31.1,31.15,31.2,31.25,31.3,31.35,31.4,31.45,31.5,31.55,31.6,31.65,31.7,31.75,31.8,31.85,31.9,31.95,32.0,32.05,32.1,32.15,32.2,32.25,32.3,32.35,32.4,32.45,32.5,32.55,32.6,32.65,32.7,32.75,32.8,32.85,32.9,32.95,33.0,33.05,33.1,33.15,33.2,33.25,33.3,33.35,33.4,33.45,33.5,33.55,33.6,33.65,33.7,33.75,33.8,33.85,33.9,33.95,34.0,34.05,34.1,34.15,34.2,34.25,34.3,34.35,34.4,34.45,34.5,34.55,34.6,34.65,34.7,34.75,34.8,34.85,34.9,34.95,35.0,35.05,35.1,35.15,35.2,35.25,35.3,35.35,35.4,35.45,35.5,35.55,35.6,35.65,35.7,35.75,35.8,35.85,35.9,35.95,36.0,36.05,36.1,36.15,36.2,36.25,36.3,36.35,36.4,36.45,36.5,36.55,36.6,36.65,36.7,36.75,36.8,36.85,36.9,36.95,37.0,37.05,37.1,37.15,37.2,37.25,37.3,37.35,37.4,37.45,37.5,37.55,37.6,37.65,37.7,37.75,37.8,37.85,37.9,37.95,38.0,38.05,38.1,38.15,38.2,38.25,38.3,38.35,38.4,38.45,38.5,38.55,38.6,38.65,38.7,38.75,38.8,38.85,38.9,38.95,39.0,39.05,39.1,39.15,39.2,39.25,39.3,39.35,39.4,39.45,39.5,39.55,39.6,39.65,39.7,39.75,39.8,39.85,39.9,39.95,40.0,40.05,40.1,40.15,40.2,40.25,40.3,40.35,40.4,40.45,40.5,40.55,40.6,40.65,40.7,40.75,40.8,40.85,40.9,40.95,41.0,41.05,41.1,41.15,41.2,41.25,41.3,41.35,41.4,41.45,41.5,41.55,41.6,41.65,41.7,41.75,41.8,41.85,41.9,41.95,42.0,42.05,42.1,42.15,42.2,42.25,42.3,42.35,42.4,42.45,42.5,42.55,42.6,42.65,42.7,42.75,42.8,42.85,42.9,42.95,43.0,43.05,43.1,43.15,43.2,43.25,43.3,43.35,43.4,43.45,43.5,43.55,43.6,43.65,43.7,43.75,43.8,43.85,43.9,43.95,44.0,44.05,44.1,44.15,44.2,44.25,44.3,44.35,44.4,44.45,44.5,44.55,44.6,44.65,44.7,44.75,44.8,44.85,44.9,44.95,45.0,45.05,45.1,45.15,45.2,45.25,45.3,45.35,45.4,45.45,45.5,45.55,45.6,45.65,45.7,45.75,45.8,45.85,45.9,45.95,46.0,46.05,46.1,46.15,46.2,46.25,46.3,46.35,46.4,46.45,46.5,46.55,46.6,46.65,46.7,46.75,46.8,46.85,46.9,46.95,47.0,47.05,47.1,47.15,47.2,47.25,47.3,47.35,47.4,47.45,47.5,47.55,47.6,47.65,47.7,47.75,47.8,47.85,47.9,47.95,48.0,48.05,48.1,48.15,48.2,48.25,48.3,48.35,48.4,48.45,48.5,48.55,48.6,48.65,48.7,48.75,48.8,48.85,48.9,48.95,49.0,49.05,49.1,49.15,49.2,49.25,49.3,49.35,49.4,49.45,49.5,49.55,49.6,49.65,49.7,49.75,49.8,49.85,49.9,49.95,50.0],"afr":[14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.7,14.6991,14.6957,14.6896,14.6815,14.6719,14.6615,14.6506,14.6395,14.6284,14.6173,14.6063,14.5954,14.5846,14.5738,14.5629,14.5518,14.5405,14.5287,14.5165,14.5036,14.4899,14.4753,14.4595,14.4422,14.4234,14.4025,14.3794,14.3535,14.3244,14.2916,14.2618,14.246,14.2485,14.268,14.3003,14.3404,14.3838,14.4273,14.4687,14.5068,14.5411,14.5715,14.5982,14.6214,14.6415,14.6587,14.6736,14.6863,14.6972,14.7064,14.7143,14.721,14.7266,14.7314,14.7355,14.7389,14.7417,14.7441,14.7461,14.7477,14.749,14.7501,14.751,14.7517,14.7522,14.7526,14.7529,14.7531,14.7532,14.7532,14.7532,14.7532,14.753,14.7529,14.7527,14.7525,14.7523,14.752,14.7518,14.7515,14.7512,14.7509,14.7506,14.7503,14.75,14.7497,14.7494,14.7491,14.7488,14.7485,14.7481,14.7478,14.7475,14.7472,14.7469,14.7465,14.7462,14.7459,14.7456,14.7453,14.745,14.7448,14.7445,14.7443,14.744,14.7437,14.7434,14.7431,14.7428,14.7425,14.7421,14.7418,14.7415,14.7412,14.7409,14.7406,14.7403,14.7401,14.7398,14.7395,14.7392,14.7389,14.7387,14.7384,14.7381,14.7379,14.7376,14.7373,14.7371,14.7368,14.7366,14.7363,14.7361,14.7358,14.7356,14.7353,14.7351,14.7348,14.7346,14.7344,14.7341,14.7339,14.7337,14.7334,14.7332,14.733,14.7327,14.7325,14.7323,14.7321,14.7319,14.7316,14.7314,14.7312,14.731,14.7308,14.7306,14.7304,14.7301,14.7299,14.7297,14.7295,14.7293,14.7291,14.7289,14.7287,14.7285,14.7283,14.7281,14.7279,14.7277,14.7276,14.7274,14.7272,14.727,14.7268,14.7266,14.7264,14.7263,14.7261,14.7259,14.7257,14.7255,14.7254,14.7252,14.725,14.7249,14.7247,14.7245,14.7243,14.7242,14.724,14.7238,14.7237,14.7235,14.7234,14.7232,14.723,14.7229,14.7227,14.7226,14.7224,14.7222,14.722,14.7218,14.7217,14.7215,14.7214,14.7213,14.7211,14.721,14.7209,14.7207,14.7206,14.7204,14.7203,14.7202,14.72,14.7199,14.7198,14.7197,14.7195,14.7194,14.7193,14.7191,14.719,14.7189,14.7187,14.7186,14.7185,14.7184,14.7182,14.7181,14.718,14.7179,14.7177,14.7176,14.7175,14.7174,14.7173,14.7171,14.717,14.7169,14.7168,14.7167,14.7166,14.7164,14.7163,14.7162,14.7161,14.716,14.7159,14.7158,14.7157,14.7156,14.7155,14.7154,14.7152,14.7151,14.715,14.7149,14.7148,14.7147,14.7146,14.7145,14.7144,14.7143,14.7142,14.7141,14.714,14.7139,14.7138,14.7138,14.7137,14.7136,14.7135,14.7134,14.7133,14.7132,14.7131,14.713,14.7129,14.7128,14.7127,14.7127,14.7126,14.7125,14.7124,14.7123,14.7122,14.7121,14.7121,14.712,14.7119,14.7118,14.7117,14.7117,14.7116,14.7115,14.7114,14.7147,14.7273,14.748,14.7723,14.7959,14.816,14.8318,14.8433,14.8511,14.8558,14.8581,14.8586,14.8577,14.8558,14.8531,14.8498,14.8463,14.8424,14.8385,14.8344,14.8303,14.8262,14.8222,14.8182,14.8143,14.8105,14.8068,14.8032,14.7997,14.7962,14.7929,14.7897,14.7866,14.7836,14.7806,14.7778,14.775,14.7724,14.7698,14.7673,14.7648,14.7624,14.7601,14.7579,14.7557,14.7536,14.7516,14.7496,14.7476,14.7457,14.7439,14.7421,14.7403,14.7386,14.737,14.7353,14.7338,14.7322,14.7307,14.7292,14.7278,14.7261,14.7237,14.7204,14.7164,14.7123,14.7081,14.7041,14.7004,14.697,14.694,14.6914,14.6891,14.6871,14.6854,14.684,14.6827,14.6817,14.6808,14.6801,14.6795,14.6791,14.6787,14.6784,14.6781,14.6779,14.6778,14.6777,14.6776,14.6776,14.6776,14.6776,14.6777,14.6777,14.6778,14.6779,14.678,14.6781,14.6782,14.6783,14.678,14.6768,14.6744,14.6712,14.6675,14.6636,14.6596,14.6556,14.6518,14.6481,14.6447,14.6414,14.6383,14.6353,14.6325,14.6299,14.6273,14.6249,14.6224,14.6201,14.6178,14.6155,14.6131,14.6108,14.6085,14.6061,14.6036,14.6011,14.5986,14.5959,14.5931,14.5902,14.5872,14.584,14.5807,14.5772,14.5735,14.5696,14.5654,14.561,14.5563,14.5513,14.5459,14.5401,14.5339,14.5272,14.5199,14.5121,14.5035,14.4942,14.4839,14.4727,14.4604,14.4467,14.4316,14.4147,14.3958,14.3746,14.3507,14.3236,14.2928,14.2608,14.2394,14.2357,14.25,14.2792,14.318,14.3617,14.4065,14.4499,14.4902,14.5267,14.5593,14.5879,14.6129,14.6346,14.6533,14.6693,14.6831,14.6948,14.7049,14.7134,14.7206,14.7268,14.732,14.7364,14.7401,14.7432,14.7458,14.7479,14.7497,14.7512,14.7524,14.7533,14.7541,14.7547,14.7551,14.7554,14.7557,14.7558,14.7559,14.756,14.756,14.7559,14.7558,14.7556,14.7554,14.7552,14.7549,14.7546,14.7543,14.754,14.7536,14.7533,14.753,14.7526,14.7523,14.7519,14.7516,14.7513,14.7509,14.7506,14.7502,14.7499,14.7496,14.7492,14.7489,14.7486,14.7482,14.7479,14.7476,14.7472,14.7469,14.7466,14.7463,14.746,14.7456,14.7453,14.745,14.7447,14.7444,14.7441,14.7438,14.7435,14.7432,14.7429,14.7426,14.7423,14.742,14.7417,14.7414,14.7412,14.7409,14.7406,14.7403,14.74,14.7398,14.7395,14.7392,14.7389,14.7387,14.7384,14.7381,14.7379,14.7376,14.7374,14.7371,14.7368,14.7366,14.7363,14.7361,14.7358,14.7356,14.7354,14.7351,14.7349,14.7346,14.7344,14.7342,14.7339,14.7337,14.7335,14.7332,14.733,14.7328,14.7325,14.7323,14.7321,14.7319,14.7317,14.7314,14.7312,14.731,14.7308,14.7306,14.7304,14.7302,14.73,14.7298,14.7295,14.7328,14.7452,14.7658,14.79,14.8135,14.8335,14.8492,14.8606,14.8682,14.8728,14.875,14.8754,14.8744,14.8723,14.8695,14.8662,14.8625,14.8585,14.8544,14.8502,14.846,14.8419,14.8377,14.8336,14.8296,14.8257,14.8219,14.8182,14.8145,14.811,14.8076,14.8043,14.801,14.7979,14.7949,14.7919,14.7891,14.7863,14.7836,14.781,14.7785,14.776,14.7736,14.7713,14.769,14.7668,14.7647,14.7626,14.7605,14.7585,14.7566,14.7547,14.7529,14.7511,14.7493,14.7476,14.7453,14.7419,14.7376,14.7329,14.728,14.7232,14.7187,14.7146,14.7108,14.7075,14.7046,14.702,14.6998,14.6979,14.6963,14.6949,14.6937,14.6927,14.6919,14.6912,14.6906,14.6901,14.6897,14.6893,14.689,14.6888,14.6886,14.6885,14.6884,14.6883,14.6882,14.6882,14.6882,14.6882,14.6882,14.6882,14.6882,14.6882,14.6883,14.6883,14.6884,14.6884,14.6885,14.6886,14.6882,14.6866,14.6838,14.68,14.6756,14.6709,14.6661,14.6614,14.6568,14.6524,14.6482,14.6442,14.6404,14.6369,14.6334,14.6302,14.627,14.6239,14.6209,14.6179,14.615,14.612,14.609,14.606,14.603,14.5999,14.5966,14.5933,14.5898,14.5862,14.5825,14.5785,14.5743,14.5699,14.5652,14.5603,14.555,14.5493,14.5432,14.5367,14.5296,14.522,14.5138,14.5048,14.495,14.4843,14.4725,14.4595,14.4451,14.4291,14.4112,14.3912,14.3688,14.3434,14.3146,14.2822,14.2538,14.2403,14.2453,14.2671,14.3014,14.3431,14.3877,14.432,14.474,14.5125,14.5472,14.5778,14.6047,14.628,14.6482,14.6656,14.6805,14.6932,14.7041,14.7134,14.7213,14.7279,14.7336,14.7384,14.7424,14.7458,14.7486,14.7509,14.7529,14.7545,14.7558,14.7568,14.7577,14.7583,14.7588,14.7592,14.7594,14.7596,14.7596,14.7596,14.7596,14.7595,14.7593,14.7591,14.7589,14.7587,14.7585,14.7582,14.7579,14.7576,14.7573,14.7569,14.7566,14.7562,14.7559,14.7555,14.7551,14.7548,14.7544,14.754,14.7537,14.7533,14.753,14.7526,14.7522,14.7519,14.7515,14.7512,14.7508,14.7505,14.7501,14.7498,14.7494,14.7491,14.7488,14.7484,14.7481,14.7478,14.7474,14.7471,14.7468,14.7465,14.7462,14.7458,14.7455,14.7452,14.7449,14.7446,14.7443,14.744,14.7437,14.7434,14.7431,14.7428,14.7425,14.7422,14.7419,14.7416,14.7413,14.741,14.7408,14.7405,14.7402,14.7399,14.7396,14.7394,14.7391,14.7388,14.7386,14.7383,14.738,14.7378,14.7375,14.7373,14.737,14.7367,14.7365,14.7362,14.736,14.7357,14.7355,14.7353,14.735,14.7348,14.7345,14.7343,14.7341,14.7338,14.7336,14.7334,14.7331,14.7329,14.7327,14.7325,14.7322,14.732,14.7318,14.7316,14.7314,14.7311,14.7309,14.7307,14.7305,14.7303,14.7301],"plate":[38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.6155,38.3526,37.7879,37.0449,36.1966,35.2863,34.3392,33.3704,32.3889,31.3998,30.4062,29.41,28.4122,27.4136,26.4143,25.4148,24.4151,23.4152,22.4153,21.4154,20.4154,19.4154,18.4155,17.4155,16.4155,15.4155,14.4155,13.4155,12.4155,11.4155,10.434,9.765,9.3699,9.1367,8.9989,8.9176,8.8696,8.8412,8.8244,8.8146,8.8087,8.8053,8.8032,8.802,8.8013,8.8009,8.8007,8.8005,8.8004,8.8004,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8003,8.8021,8.8042,8.8055,8.8062,8.8066,8.8069,8.807,8.8071,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8072,8.8063,8.8052,8.8045,8.8041,8.8039,8.8037,8.8037,8.8036,8.8036,8.8036,8.8036,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,8.8035,9.0664,9.6312,10.3741,11.2224,12.1328,13.0798,14.0486,15.0301,16.0193,17.0128,18.009,19.0068,20.0055,21.0047,22.0042,23.0039,24.0038,25.0037,26.0036,27.0036,28.0036,29.0036,30.0036,31.0035,32.0035,33.0035,34.0035,35.0035,36.0035,37.0035,38.0035,39.0035,40.0035,41.0035,42.0035,43.0035,44.0035,45.0035,46.0035,47.0035,48.0035,49.0035,50.0035,51.0035,52.0035,53.0035,54.0035,55.0035,56.0035,57.0035,58.0035,59.0035,60.0035,61.0035,62.0035,63.0035,64.0035,65.0035,66.0035,67.0035,68.0035,68.8211,69.3038,69.5889,69.7572,69.8566,69.9153,69.95,69.9704,69.9825,69.9896,69.9939,69.9963,69.9978,69.9987,69.9992,69.9995,69.9997,69.9998,69.9998,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.9999,69.737,69.1723,68.4293,67.5811,66.6707,65.7236,64.7549,63.7733,62.7842,61.7907,60.7945,59.7967,58.798,57.7988,56.7993,55.7995,54.7997,53.7998,52.7999,51.7999,50.7999,49.7999,48.7999,47.7999,46.7999,45.7999,44.7999,43.7999,42.7999,41.7999,40.7999,39.7999,38.7999,37.7999,36.7999,35.7999,34.7999,33.7999,32.7999,31.7999,30.7999,29.7999,28.7999,27.7999,26.7999,25.7999,24.7999,23.7999,22.7999,21.7999,20.7999,19.7999,18.7999,17.7999,16.7999,15.7999,14.7999,13.7999,12.7999,11.7999,10.7999,9.9812,9.4977,9.2122,9.0436,8.9441,8.8853,8.8506,8.8301,8.818,8.8109,8.8067,8.8042,8.8027,8.8018,8.8013,8.801,8.8008,8.8007,8.8007,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8006,8.8029,8.8055,8.8071,8.808,8.8086,8.8089,8.8091,8.8092,8.8093,8.8093,8.8093,8.8093,8.8093,8.8093,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,8.8094,9.0722,9.637,10.38,11.2282,12.1386,13.0857,14.0544,15.036,16.0251,17.0186,18.0148,19.0126,20.0113,21.0105,22.01,23.0097,24.0096,25.0095,26.0094,27.0094,28.0094,29.0094,30.0094,31.0094,32.0094,33.0094,34.0094,35.0094,36.0094,37.0094,38.0094,39.0094,40.0094,41.0094,42.0094,43.0094,44.0094,45.0094,46.0094,47.0094,48.0094,49.0094,50.0094,51.0094,52.0094,53.0094,54.0094,55.0094,56.0094,57.0094,58.0094,59.0094,60.0094,61.0094,62.0094,62.9739,63.6103,63.9861,64.208,64.3391,64.4165,64.4621,64.4891,64.5051,64.5145,64.52,64.5233,64.5252,64.5264,64.5271,64.5275,64.5277,64.5278,64.5279,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.528,64.2651,63.7004,62.9574,62.1092,61.1988,60.2517,59.283,58.3014,57.3123,56.3188,55.3226,54.3248,53.3261,52.3269,51.3274,50.3276,49.3278,48.3279,47.3279,46.328,45.328,44.328,43.328,42.328,41.328,40.328,39.328,38.328,37.328,36.328,35.328,34.328,33.328,32.328,31.328,30.328,29.328,28.328,27.328,26.328,25.328,24.328,23.328,22.328,21.328,20.328,19.328,18.328,17.328,16.328,15.328,14.328,13.328,12.328,11.328,10.3619,9.7226,9.3451,9.1222,8.9906,8.9129,8.867,8.8399,8.8239,8.8144,8.8089,8.8056,8.8036,8.8025,8.8018,8.8014,8.8012,8.801,8.8009,8.8009,8.8009,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8008,8.8019,8.8031,8.8038,8.8042,8.8045,8.8046,8.8047,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048,8.8048],"robustness":0.0,"idx":72,"peak":{"t":28.15,"afr":14.2357,"dev":0.4643,"rich":true,"step":{"t":25,"from":70.0,"to":8.8}}}};
+const SRC = {py: "\"\"\"A port fuel injection system of a spark-ignition engine, as a stgem SUT.\n\nA simplified, self-contained closed-loop model in the spirit of the ARCH-COMP\n\"abstract fuel control\" benchmark (no Simulink needed). It has three parts:\n\n``EnginePlant`` - the physical engine, what the controller acts on:\n    throttle body, intake manifold, fuel film on the intake port wall,\n    combustion (air-fuel ratio), and the sensors the controller can read.\n\n``FuelController`` - the engine control unit's fuel injection software:\n    computes the fuel command from the sensor readings, using its own\n    (calibrated) models of the air path and the wall film plus PI feedback.\n\n``simulate`` - the closed loop that connects them, one time step at a time::\n\n        pedal --> [ EnginePlant ] --sensors--> [ FuelController ]\n                       ^                              |\n                       +---------- fuel command ------+\n\n``fuel_injection`` - the SUT for stgem: an annotated function whose\n    arguments THROTTLE and ENGINE_SPEED and return value AFR are stgem features.\n\nPlanted defect: the controller's wall-film model is calibrated for\n``x_hat = 0.28`` of the injected fuel wetting the port wall, but the plant\nreally wets ``x = 0.30``. With a correct calibration the air-fuel ratio stays\nat 14.7. With the defect, each throttle change causes a short lean or rich\nexcursion. Typical driving stays within tolerance; only some sequences of\nlarge throttle changes push the excursion out of the band.\n\"\"\"\n\nfrom collections import deque\nfrom dataclasses import dataclass\n\nimport numpy as np\n\nfrom stgem.features import PiecewiseConstantSignal, Real, Signal\n\nAFR_REF = 14.7           # stoichiometric air-fuel ratio\nHORIZON = 50.0           # s\nPIECES = 10              # throttle segments of 5 s\nDT = 0.01                # simulation step, s\nSAMPLE = 0.05            # output and input sampling period, s\n\n\ndef throttle_air_flow(theta):\n    \"\"\"Air mass flow through the throttle (g/s) for a throttle angle in degrees.\"\"\"\n    return 2.821 - 0.05231 * theta + 0.10299 * theta ** 2 - 0.00063 * theta ** 3\n\n\ndef manifold_time_constant(engine_speed):\n    \"\"\"Intake manifold filling time constant (s); slower at low engine speed.\"\"\"\n    return 0.12 * 1000.0 / engine_speed\n\n\n# ---------------------------------------------------------------------------\n# Plant: the physical engine\n# ---------------------------------------------------------------------------\n@dataclass(frozen=True)\nclass PlantParameters:\n    wall_wetting: float = 0.30        # x: fraction of injected fuel that wets the port wall\n    tau_film: float = 0.45            # s, evaporation time constant of the wall film\n    throttle_rate: float = 20.0       # deg/s, slew-rate limit of the throttle motor\n    tau_throttle: float = 0.1         # s, throttle plate lag\n    sensor_delay: float = 0.10        # s, lambda sensor transport delay\n    tau_sensor: float = 0.05          # s, lambda sensor lag\n\n\n@dataclass(frozen=True)\nclass SensorReadings:\n    \"\"\"What the engine control unit can measure.\"\"\"\n    throttle_angle: float             # deg, throttle position sensor\n    engine_speed: float               # rpm\n    afr: float                        # air-fuel ratio from the lambda sensor (delayed, lagged)\n\n\nclass EnginePlant:\n    \"\"\"The physical engine. Starts in steady state at ``initial_pedal``.\n\n    Each time step has two phases, because the controller reads the throttle\n    position before it decides how much fuel to inject:\n\n    1. ``move_throttle(pedal)``: the drive-by-wire throttle follows the\n       requested angle (slew-rate limited, with a lag).\n    2. ``inject(fuel_cmd)``: the air and fuel reach the cylinder; returns the\n       air-fuel ratio of the burned mixture and updates the lambda sensor.\n    \"\"\"\n\n    def __init__(self, engine_speed: float, initial_pedal: float,\n                 params: PlantParameters = PlantParameters()):\n        self.p = params\n        self.engine_speed = engine_speed\n        self.tau_manifold = manifold_time_constant(engine_speed)\n\n        # Throttle body.\n        self.motor_angle = initial_pedal        # slew-rate limited motor position\n        self.throttle_angle = initial_pedal     # throttle plate angle\n        # Intake manifold: air flow into the cylinders, g/s.\n        self.cylinder_air = throttle_air_flow(initial_pedal)\n        # Fuel film on the port wall, g (steady state).\n        self.wall_film = params.tau_film * params.wall_wetting * self.cylinder_air / AFR_REF\n        # Lambda sensor: transport delay line and lagged reading.\n        delay_steps = int(round(params.sensor_delay / DT))\n        self._sensor_delay_line = deque([AFR_REF] * (delay_steps + 1), maxlen=delay_steps + 1)\n        self.sensed_afr = AFR_REF\n\n    def move_throttle(self, pedal: float) -> None:\n        p = self.p\n        step = float(np.clip(pedal - self.motor_angle, -p.throttle_rate * DT, p.throttle_rate * DT))\n        self.motor_angle += step\n        self.throttle_angle += (self.motor_angle - self.throttle_angle) * DT / p.tau_throttle\n\n    def sensors(self) -> SensorReadings:\n        return SensorReadings(self.throttle_angle, self.engine_speed, self.sensed_afr)\n\n    def inject(self, fuel_cmd: float) -> float:\n        p = self.p\n        # Intake manifold: cylinder air flow lags the throttle air flow.\n        air_in = throttle_air_flow(self.throttle_angle)\n        self.cylinder_air += (air_in - self.cylinder_air) * DT / self.tau_manifold\n        # Wall wetting (x-tau model): part of the injected fuel goes to the\n        # wall film, the film evaporates into the cylinder.\n        fuel_in_cylinder = (1 - p.wall_wetting) * fuel_cmd + self.wall_film / p.tau_film\n        self.wall_film += (p.wall_wetting * fuel_cmd - self.wall_film / p.tau_film) * DT\n        # Combustion.\n        afr = self.cylinder_air / max(fuel_in_cylinder, 1e-6)\n        # Lambda sensor: transport delay, then a first-order lag.\n        self._sensor_delay_line.append(afr)\n        delayed = self._sensor_delay_line[0]\n        self.sensed_afr += (delayed - self.sensed_afr) * DT / p.tau_sensor\n        return afr\n\n\n# ---------------------------------------------------------------------------\n# Controller: the fuel injection software in the engine control unit\n# ---------------------------------------------------------------------------\n@dataclass(frozen=True)\nclass ControllerCalibration:\n    wall_wetting: float = 0.28        # x_hat: the planted defect (the plant has 0.30)\n    tau_film: float = 0.45            # s, wall-film time constant assumed by the controller\n    kp: float = 0.04                  # PI gains on the relative AFR error\n    ki: float = 0.14\n    integral_limit: float = 0.5       # anti-windup clamp of the PI integrator\n\n\nclass FuelController:\n    \"\"\"Computes the fuel command from sensor readings.\n\n    - Air path model: the same throttle air-flow map and manifold lag as the\n      engine, so the controller knows how much air reaches the cylinder.\n    - Feedforward: inverts the calibrated wall-wetting model so that\n      air / 14.7 grams of fuel should reach the cylinder.\n    - Feedback: PI trim on the lambda sensor's air-fuel ratio.\n    \"\"\"\n\n    def __init__(self, initial: SensorReadings, calibration: ControllerCalibration = ControllerCalibration()):\n        self.c = calibration\n        self.tau_manifold = manifold_time_constant(initial.engine_speed)\n        self.estimated_air = throttle_air_flow(initial.throttle_angle)\n        self.estimated_film = calibration.tau_film * calibration.wall_wetting * self.estimated_air / AFR_REF\n        self.integral = 0.0\n\n    def step(self, sensors: SensorReadings) -> float:\n        c = self.c\n        # Air path model.\n        air_in = throttle_air_flow(sensors.throttle_angle)\n        self.estimated_air += (air_in - self.estimated_air) * DT / self.tau_manifold\n        # PI trim on the relative air-fuel ratio error.\n        error = (sensors.afr - AFR_REF) / AFR_REF\n        self.integral = float(np.clip(self.integral + error * DT, -c.integral_limit, c.integral_limit))\n        trim = 1.0 + c.kp * error + c.ki * self.integral\n        # Feedforward: invert the wall-film model for the fuel that should reach the cylinder.\n        fuel_target = self.estimated_air / AFR_REF * trim\n        fuel_cmd = max(0.0, (fuel_target - self.estimated_film / c.tau_film) / (1 - c.wall_wetting))\n        self.estimated_film += (c.wall_wetting * fuel_cmd - self.estimated_film / c.tau_film) * DT\n        return fuel_cmd\n\n\n# ---------------------------------------------------------------------------\n# Closed loop\n# ---------------------------------------------------------------------------\ndef simulate(throttle_t, throttle_v, engine_speed, x_hat=ControllerCalibration.wall_wetting,\n             plant_params: PlantParameters = PlantParameters()):\n    \"\"\"Simulate one 50 s scenario. ``throttle_*`` is the requested throttle angle\n    (deg) over time, ``engine_speed`` in rpm, ``x_hat`` the controller's\n    wall-wetting calibration. Returns (timestamps, air-fuel ratio) sampled\n    every SAMPLE seconds.\"\"\"\n\n    n = int(round(HORIZON / DT)) + 1\n    t = np.arange(n) * DT\n    pedal = np.interp(t, throttle_t, throttle_v)\n\n    plant = EnginePlant(engine_speed, pedal[0], plant_params)\n    controller = FuelController(plant.sensors(), ControllerCalibration(wall_wetting=x_hat))\n\n    afr = np.empty(n)\n    for i in range(n):\n        plant.move_throttle(pedal[i])\n        fuel_cmd = controller.step(plant.sensors())\n        afr[i] = plant.inject(fuel_cmd)\n\n    step = int(round(SAMPLE / DT))\n    return t[::step], afr[::step]\n\n\n# ---------------------------------------------------------------------------\n# stgem system under test: annotated functions\n# ---------------------------------------------------------------------------\n# stgem reads the inputs and outputs from the annotations: each argument is an\n# input feature, the returned list holds one value per output feature. Signal\n# inputs arrive as their control points: here the 10 requested throttle angles.\n\ndef fuel_injection_sut(x_hat: float = ControllerCalibration.wall_wetting):\n    \"\"\"Returns the fuel injection model as a stgem SUT, with the controller's\n    wall-wetting calibration ``x_hat``.\"\"\"\n\n    def fuel_injection(\n        THROTTLE: PiecewiseConstantSignal([HORIZON / PIECES] * PIECES, sampling_period=SAMPLE,\n                                          min_value=8.8, max_value=70.0),\n        ENGINE_SPEED: Real(min_value=900, max_value=1100),\n    ) -> [Signal(\"AFR\", min_value=10, max_value=20, sampling_period=SAMPLE)]:  # noqa: F821\n        t = np.arange(0, HORIZON + 1e-9, SAMPLE)\n        pedal = np.asarray(THROTTLE)[np.minimum((t // (HORIZON / PIECES)).astype(int), PIECES - 1)]\n        return [simulate(t, pedal, ENGINE_SPEED, x_hat=x_hat)]\n\n    return fuel_injection\n\n\nfuel_injection = fuel_injection_sut()                         # the controller with the planted defect\nfuel_injection_calibrated = fuel_injection_sut(x_hat=0.30)    # reference: correctly calibrated\n\n", robot: "*** Settings ***\nDocumentation     Testing the air-fuel ratio requirement of an engine's fuel\n...               injection system: first with hand-picked scenarios, then with\n...               300 random simulations, then with OGAN.\n...\n...               Each test's [Documentation] holds the status it is expected to\n...               end with, so run_demo.sh can verify the demo.\nLibrary           STGEMLibrary    log_executions=10\n\n\n*** Test Cases ***\nTest Case: Steady Cruise\n    [Documentation]    PASS GLOB: Requirement held (robustness *).\n    Use Python SUT     fuel_injection.fuel_injection\n    Set Requirement    always[11,50](|AFR - 14.7| < 0.455)\n    Run Test           THROTTLE=[20, 20, 20, 20, 20, 20, 20, 20, 20, 20]    ENGINE_SPEED=1000\n\nTest Case: Tip-In And Tip-Out\n    [Documentation]    PASS GLOB: Requirement held (robustness *).\n    Use Python SUT     fuel_injection.fuel_injection\n    Set Requirement    always[11,50](|AFR - 14.7| < 0.455)\n    Run Test           THROTTLE=[15, 15, 15, 40, 40, 40, 15, 15, 15, 15]    ENGINE_SPEED=1000\n\nTest Case: Full Throttle Then Idle\n    [Documentation]    PASS GLOB: Requirement held (robustness *).\n    Use Python SUT     fuel_injection.fuel_injection\n    Set Requirement    always[11,50](|AFR - 14.7| < 0.455)\n    Run Test           THROTTLE=[8.8, 8.8, 8.8, 70, 70, 70, 8.8, 8.8, 8.8, 8.8]    ENGINE_SPEED=1000\n\nValidate the Air-Fuel Ratio Requirement using random testing\n    [Documentation]          PASS GLOB: No violation in 300 executions*\n    Use Python SUT           fuel_injection.fuel_injection\n    Set Requirement          always[11,50](|AFR - 14.7| < 0.455)\n    Set Budget               executions=300    seconds=900\n    Set Search Strategy      Uniform\n    Run Test Search          seed=0\n\nValidate the Air-Fuel Ratio Requirement using OGAN\n    [Documentation]          FAIL GLOB: Requirement falsified by test *\n    Use Python SUT           fuel_injection.fuel_injection\n    Set Requirement          always[11,50](|AFR - 14.7| < 0.455)\n    Set Budget               executions=300    seconds=900\n    Set Search Strategy      OGAN    exploration=0.2\n    Run Test Search          seed=0\n"};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+// --- source viewers with light highlighting
+const hlPy = line => {
+  const m = line.match(/^(.*?)(#.*)?$/); let code = esc(m[1]); const com = m[2] ? '<span class="cm">' + esc(m[2]) + '</span>' : '';
+  code = code.replace(/(&quot;&quot;&quot;|&quot;[^&]*?&quot;|&#39;[^&]*?&#39;)/g, '<span class="st">$1</span>');
+  code = code.replace(/\b(def|class|return|for|in|if|else|import|from|as|with|max|self)\b(?![^<]*>)/g, '<span class="kw">$1</span>');
+  return code + com;
+};
+const hlRobot = line => {
+  if (/^\*\*\*/.test(line)) return '<span class="sec">' + esc(line) + '</span>';
+  if (/^\s*#/.test(line)) return '<span class="cm">' + esc(line) + '</span>';
+  let s = esc(line).replace(/([$@&]\{[^}]*\})/g, '<span class="vr">$1</span>');
+  return s.replace(/^(\s+)(\[[A-Za-z]+\])/, '$1<span class="kw">$2</span>');
+};
+const view = (el, text, hl) => { el.innerHTML = text.replace(/\n$/, '').split('\n').map((l, i) => '<span class="ln">' + (i + 1) + '</span>' + hl(l)).join('\n'); };
+view($('src-py'), SRC.py, hlPy);
+view($('src-robot'), SRC.robot, hlRobot);
+$('stl-text').textContent = D.requirement;
+
+// --- results table
+const pill = st => `<span class="pill ${st === 'FAIL' ? 'fail' : 'pass'}">${esc(st)}</span>`;
+$('results-rows').innerHTML = D.tests.map(t => `<tr><td data-l="Test">${esc(t.name)}</td><td data-l="Status">${pill(t.status)}</td><td data-l="Search">${esc(t.search)}${t.role === 'calibrated' ? ', calibrated SUT' : ''}</td><td data-l="Runs" class="num">${t.executions}</td><td data-l="Message">${esc(t.message)}</td></tr>`).join('');
+
+const ce = D.counterexample, tol = D.tolerance, O = D.ogan, Rn = D.random;
+const ownOgan = O.first ? O.first - D.explore : 0;
+const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[n % 10] || 'th'));
+document.querySelectorAll('.v-shared').forEach(e => e.textContent = D.shared);
+document.querySelectorAll('.v-seed').forEach(e => e.textContent = D.seed);
+const robBest = Math.min(...Rn.rob);
+$('rob-text').textContent = `Lower is closer to a violation, and 0 is a violation. Simulations 1–${D.shared} are the shared uniform exploration (same seed). `
+  + (O.first ? `From simulation ${D.explore + 1} on, OGAN generates the tests; its ${nth(ownOgan)} one, simulation ${O.first}, breaks the requirement. ` : '')
+  + (Rn.first ? `Random search breaks it at simulation ${Rn.first}.` : `Random search spends all ${Rn.executions} simulations, and its best gets no lower than ${robBest.toFixed(4)}.`);
+const pk = ce.peak, st = pk.step;
+$('ce-text').textContent = `The violation peaks at ${pk.t.toFixed(1)} s, where the mixture is ${pk.rich ? 'rich' : 'lean'} (AFR ${pk.afr.toFixed(2)}). `
+  + (st ? `It follows the ${st.to < st.from ? 'tip-out' : 'tip-in'} at ${st.t} s from ${st.from} to ${st.to} deg: ${st.to < st.from ? 'the wall film evaporates into a cylinder whose fuel was not cut enough' : 'part of the extra fuel sticks to the wall instead of reaching the cylinder'}, and the miscalibrated compensation does not make up for it.` : '');
+$('ce-speed').textContent = Math.round(ce.speed);
+$('ce-idx').textContent = ce.idx;
+
+// --- chart helpers
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const lin = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+const path = (xs, ys) => xs.map((x, i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + ys[i].toFixed(1)).join('');
+
+function afrPanel(tr, W, top, h, L, R, opts) {
+  const x = lin(0, 50, L, W - R), y = lin(14.7 - 0.62, 14.7 + 0.62, top + h, top);
+  let s = '';
+  s += `<rect x="${x(11)}" y="${y(14.7 + tol)}" width="${x(50) - x(11)}" height="${y(14.7 - tol) - y(14.7 + tol)}" fill="var(--band)"/>`;
+  s += `<line x1="${x(11)}" x2="${x(50)}" y1="${y(14.7 + tol)}" y2="${y(14.7 + tol)}" stroke="var(--bandline)" stroke-dasharray="4 3"/><line x1="${x(11)}" x2="${x(50)}" y1="${y(14.7 - tol)}" y2="${y(14.7 - tol)}" stroke="var(--bandline)" stroke-dasharray="4 3"/>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(14.7)}" y2="${y(14.7)}" stroke="var(--rule)"/>`;
+  [14.2, 14.7, 15.2].forEach(v => s += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`);
+  s += `<text x="${x(11) + 6}" y="${y(14.7 + tol) - 7}">+${tol}</text><text x="${x(11) + 6}" y="${y(14.7 - tol) + 16}">−${tol}</text>`;
+  if (opts.warm) s += `<text x="${(x(0) + x(11)) / 2}" y="${top + 34}" text-anchor="middle">warm-up, not checked</text>`;
+  s += `<path d="${path(tr.t.map(x), tr.afr.map(y))}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  // segments outside the band in the checked window
+  let seg = [], segs = [];
+  tr.t.forEach((t, i) => { const out = t >= 11 && Math.abs(tr.afr[i] - 14.7) > tol; if (out) seg.push(i); else if (seg.length) { segs.push(seg); seg = []; } });
+  if (seg.length) segs.push(seg);
+  segs.forEach(g => { const a = Math.max(0, g[0] - 1), b = Math.min(tr.t.length - 1, g[g.length - 1] + 1); const idx = []; for (let i = a; i <= b; i++) idx.push(i); s += `<path d="${path(idx.map(i => x(tr.t[i])), idx.map(i => y(tr.afr[i])))}" fill="none" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/>`; });
+  if (opts.peak) {
+    let pi = 0, pv = 0; tr.t.forEach((t, i) => { const d = Math.abs(tr.afr[i] - 14.7); if (t >= 11 && d > pv) { pv = d; pi = i; } });
+    const px = x(tr.t[pi]), py = y(tr.afr[pi]);
+    s += `<circle cx="${px}" cy="${py}" r="5" fill="none" stroke="var(--red)" stroke-width="2"/>`;
+    const right = px < (W - R) * 0.62, tx = right ? px + 14 : px - 14, anchor = right ? 'start' : 'end';
+    s += `<text x="${tx}" y="${py + 26}" text-anchor="${anchor}" class="redt">${tr.t[pi].toFixed(1)} s: AFR ${tr.afr[pi].toFixed(2)}, off by ${pv.toFixed(4)} &gt; ${tol}</text>`;
+    if (ce.peak.step) s += `<text x="${tx}" y="${py + 44}" text-anchor="${anchor}">${ce.peak.rich ? 'rich' : 'lean'} after the ${ce.peak.step.to < ce.peak.step.from ? 'tip-out' : 'tip-in'} at ${ce.peak.step.t} s</text>`;
+  }
+  return s;
+}
+
+function robChart() {
+  const el = $('rob'), W = el.clientWidth, H = el.clientHeight, L = 44, R = 14, T = 12, B = 30;
+  const N = Math.max(D.budget, O.rob.length, Rn.rob.length), top = Math.max(0.3, Math.ceil(Math.max(...O.rob, ...Rn.rob) / 0.3) * 0.3);
+  const x = lin(1, N, L, W - R), y = lin(0, top, H - B, T);
+  let s = '<svg>';
+  for (let v = 0; v <= top + 1e-9; v += 0.3) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  s += `<rect x="${x(1)}" y="${T}" width="${x(D.shared + 0.5) - x(1)}" height="${H - B - T}" fill="var(--rule)" opacity=".45"/>`;
+  s += `<text x="${x((D.shared + 1) / 2)}" y="${T + 16}" text-anchor="middle">shared exploration</text>`;
+  const r = W < 520 ? 2.2 : 2.8;
+  Rn.rob.forEach((v, i) => { if (i >= D.shared) s += `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${r}" fill="var(--blue)" opacity=".7"/>`; });
+  O.rob.forEach((v, i) => { if (i >= D.shared) s += `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${r}" fill="var(--red)" opacity=".75"/>`; });
+  O.rob.slice(0, D.shared).forEach((v, i) => s += `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${r}" fill="var(--ink)"/>`);
+  const bi = Rn.best - 1, bx = x(bi + 1), by = y(Rn.rob[bi]);
+  if (O.first) {
+    const ox = x(O.first), oy = y(O.rob[O.first - 1]), text = `OGAN, simulation ${O.first}: falsified`;
+    const w = text.length * 6.8 + 10;   // estimated label width at 13px
+    // keep the label clear of random search's best marker and its leader line:
+    // put it on the left of the point if there is room, otherwise above the random label
+    const clash = bx > ox - 12 && bx < ox + w + 12, left = (clash || ox > W * 0.7) && ox - w > L;
+    const lift = clash && !left ? 66 : 10;
+    s += `<circle cx="${ox}" cy="${oy}" r="6" fill="var(--red)"/>`;
+    if (lift > 10) s += `<line x1="${ox}" x2="${ox}" y1="${oy - 7}" y2="${oy - lift + 4}" stroke="var(--red)"/>`;
+    s += `<text x="${left ? ox - 10 : ox + 10}" y="${oy - lift}" text-anchor="${left ? 'end' : 'start'}" class="redt">${text}</text>`;
+  }
+  s += `<circle cx="${bx}" cy="${by}" r="5" fill="none" stroke="var(--blue)" stroke-width="2"/>`;
+  s += `<line x1="${bx}" x2="${bx}" y1="${by - 6}" y2="${by - 30}" stroke="var(--blue)"/>`;
+  s += `<text x="${bx > W * 0.7 ? bx - 10 : bx + 10}" y="${by - 36}" text-anchor="${bx > W * 0.7 ? 'end' : 'start'}" class="lab">random's best: ${Rn.rob[bi].toFixed(4)}, simulation ${bi + 1}</text>`;
+  [1, D.shared, Math.round(N / 3 / 50) * 50, Math.round(2 * N / 3 / 50) * 50, N].forEach((t, k) => { if (W >= 520 || k !== 2) s += `<text x="${x(t)}" y="${H - 8}" text-anchor="${t === N ? 'end' : 'middle'}">${t === N ? N + ' simulations' : t}</text>`; });
+  el.innerHTML = s + '</svg>';
+}
+
+function cePlot() {
+  const el = $('ce-plot'), W = el.clientWidth, H = el.clientHeight, L = 48, R = 14;
+  // top: the input; bottom: the output, on the same time axis
+  const top1 = 22, h1 = Math.round(H * 0.34), top2 = top1 + h1 + 44, h2 = H - top2 - 64;
+  const x = lin(0, 50, L, W - R), y = lin(0, 80, top1 + h1, top1);
+  let s = '<svg>';
+  // input: requested throttle signal (the stgem input) and the plate angle the engine got
+  s += `<text x="${L}" y="12" class="lab">Input: requested throttle, deg</text>`;
+  [0, 40, 80].forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`);
+  s += `<path d="${path(ce.t.map(x), ce.plate.map(y))}" fill="none" stroke="var(--blue)" stroke-width="1.6"/>`;
+  const px = [], py = []; ce.pedal.forEach((v, i) => { px.push(x(i * 5), x(i * 5 + 5)); py.push(y(v), y(v)); });
+  s += `<path d="${path(px, py)}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const labels = W >= 560;
+  ce.pedal.forEach((v, i) => {
+    s += `<circle cx="${x(i * 5 + 2.5)}" cy="${y(v)}" r="3" fill="var(--ink)"/>`;
+    if (labels) s += `<text x="${x(i * 5 + 2.5)}" y="${y(v) - 8}" text-anchor="middle" class="lab" style="font-size:12px">${v.toFixed(1)}</text>`;
+  });
+  // output: air-fuel ratio with its band, the out-of-band part in red and the violation point
+  s += `<text x="${L}" y="${top2 - 14}" class="lab">Output: air-fuel ratio</text>`;
+  s += afrPanel(ce, W, top2, h2, L, R, {peak: true, warm: true});
+  // the moment of the violation, across both panels
+  s += `<line x1="${x(ce.peak.t)}" x2="${x(ce.peak.t)}" y1="${top1}" y2="${top2 + h2}" stroke="var(--red)" stroke-width="1" stroke-dasharray="4 3"/>`;
+  for (let t = 0; t <= 50; t += (W < 520 ? 10 : 5)) s += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${t}${t === 50 ? ' s' : ''}</text>`;
+  el.innerHTML = s + '</svg>';
+}
+
+const draw = () => { robChart(); cePlot(); };
+const ro = new ResizeObserver(draw);
+['rob', 'ce-plot'].forEach(id => ro.observe($(id)));
+}
+</script>
+
+</body>
+</html>

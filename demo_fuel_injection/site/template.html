@@ -1,0 +1,365 @@
+<title>Using stgem OGAN to validate a fuel injection controller</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering test report a colleague can audit end to end
+   IDEA a calibration test sheet: the measured trace against its tolerance band, then the evidence
+   PICTURE the falsifying scenario: air-fuel ratio leaving its band, throttle beneath on the same time axis
+   COLOUR white ground, near-black ink, vermilion for the violation, steel blue for random search
+   TYPE Sofia Sans Condensed 800 display + Instrument Sans text + JetBrains Mono code
+   LAYOUT laptop: title and key figures across the top, chart full width beneath; phone: title, figures, chart stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141110,#f3ede9);--muted:light-dark(#625b57,#a99f99);--rule:light-dark(#e3dedb,#2e2623);--band:light-dark(#eef4ec,#18241a);--bandline:light-dark(#9cc29a,#3f6b44);--red:light-dark(#e8401a,#ff6a42);--blue:light-dark(#2f6f8f,#79b3d1);--code:light-dark(#f7f5f3,#1a1412);--kw:light-dark(#9b2c0f,#ff9a7a);--str:light-dark(#2d6b3a,#8fd19e);--com:light-dark(#8a827d,#7f7570);--var:light-dark(#2f5f8f,#8cc0e8)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(34px,4.6vw,54px);max-width:24ch}
+h2{font-size:clamp(28px,3vw,38px);margin-bottom:12px}
+h3{font-size:18px;margin:28px 0 8px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit;text-underline-offset:3px}
+.muted{color:var(--muted)}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.lede{font-size:18px;margin-top:14px;max-width:58ch}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;border-top:2px solid var(--ink);padding-top:12px}
+.figs b{display:block;font:800 clamp(34px,4vw,48px)/1 "Sofia Sans Condensed",sans-serif;letter-spacing:-.02em}
+.figs b.red{color:var(--red)}
+.figs span{font-size:14px;color:var(--muted);display:block;margin-top:6px}
+nav{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:28px;padding-block:10px;border-block:1px solid var(--rule);font-weight:600;font-size:15px}
+nav a{text-decoration:none}
+nav a:hover{text-decoration:underline}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#rob{height:340px}
+#ce-plot{height:clamp(440px,44vw,520px)}
+svg text{font:13px "Instrument Sans",sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .lab{fill:var(--ink);font-weight:600}
+svg .redt{fill:var(--red);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;background:var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.key td:first-child,.key th:first-child{white-space:nowrap;width:1%;padding-right:24px}
+.key td:first-child code{overflow-wrap:normal}
+#results-rows td:first-child{min-width:24ch}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--rule);border-radius:6px;padding:14px 16px;margin:0;line-height:1.5;overflow-x:auto}
+.src{max-height:640px;overflow:auto}
+.src .ln{display:inline-block;width:3.2ch;color:var(--com);user-select:none;text-align:right;margin-right:1.6ch}
+.kw{color:var(--kw);font-weight:600}.st{color:var(--str)}.cm{color:var(--com);font-style:italic}.vr{color:var(--var)}.sec{color:var(--kw);font-weight:600}
+.stl{font:600 clamp(18px,2.4vw,26px)/1.3 "JetBrains Mono",monospace;background:var(--code);border-left:4px solid var(--ink);padding:18px 20px;margin:6px 0 18px;overflow-x:auto;white-space:nowrap}
+.pill{display:inline-block;font-weight:600;font-size:13px;padding:2px 9px;border-radius:99px;color:#fff;background:var(--ink)}
+.pill.fail{background:var(--red)}
+.pill.pass{background:light-dark(#2e7d32,#3f9b45)}
+.diagram{overflow-x:auto}
+.diagram svg{display:block;min-width:700px;width:100%;height:auto}
+.diagram text{font-size:13px;stroke-width:0}
+.tabs{display:flex;gap:4px;margin-bottom:-1px;flex-wrap:wrap}
+.tabs button{font:600 14px "Instrument Sans",sans-serif;padding:9px 14px;border:1px solid var(--rule);border-bottom:none;background:var(--bg);color:var(--muted);border-radius:6px 6px 0 0;cursor:pointer;min-height:40px}
+.tabs button[aria-selected=true]{background:var(--code);color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--blue)}
+.note{border-left:3px solid var(--red);padding:4px 0 4px 14px;margin:16px 0}
+.links{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.links a{display:inline-block;border:1.5px solid var(--ink);padding:9px 16px;border-radius:6px;font-weight:600;text-decoration:none;min-height:44px}
+.links a:hover{background:var(--ink);color:var(--bg)}
+footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
+@media(max-width:900px){.top,.cols{grid-template-columns:minmax(0,1fr)}.cols{gap:8px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.figs{gap:12px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:none;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:600}.stack.key td:first-child,#results-rows td:first-child{width:auto;min-width:0;padding-right:0}}
+</style>
+
+<header class="band" style="padding-bottom:12px">
+<div class="wrap">
+  <h1>Using stgem OGAN to validate a fuel injection controller</h1>
+  <nav><a href="#sut">1 System under test</a><a href="#requirement">2 Requirement</a><a href="#robot">3 Robot Framework test</a><a href="#results">4 Results</a><a href="#reproduce">Reproduce</a></nav>
+</div>
+</header>
+
+<section class="band" id="sut">
+<div class="wrap">
+  <h2>1 · The system under test: a fuel injection loop with a miscalibration</h2>
+  <p>The SUT, <code>fuel_injection.py</code>, is a closed-loop Python model of port fuel injection in a spark-ignition engine. It is loosely based on the ARCH-COMP <em>abstract fuel control</em> benchmark. The engine (plant) and the engine control unit's fuel software (controller) are separate classes. They meet only through the sensor readings and the fuel command.</p>
+  <div class="diagram" role="img" aria-label="Block diagram of the closed loop between the engine plant and the fuel controller">
+  <svg viewBox="0 0 980 352">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>
+    <rect x="130" y="18" width="830" height="150" rx="10" fill="var(--code)" stroke="var(--rule)"/>
+    <text x="146" y="42" class="lab" style="font-size:15px">EnginePlant: the physical engine</text>
+    <rect x="130" y="204" width="830" height="134" rx="10" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+    <text x="146" y="324" class="lab" style="font-size:15px">FuelController: the engine control unit's fuel software</text>
+    <g fill="var(--bg)" stroke="var(--ink)" stroke-width="1.2">
+      <rect x="150" y="62" width="150" height="80" rx="8"/><rect x="340" y="62" width="150" height="80" rx="8"/>
+      <rect x="530" y="62" width="150" height="80" rx="8"/><rect x="790" y="62" width="150" height="80" rx="8"/>
+      <rect x="150" y="224" width="200" height="56" rx="8"/><rect x="390" y="224" width="270" height="56" rx="8" stroke="var(--red)" stroke-width="2"/><rect x="700" y="224" width="200" height="56" rx="8"/>
+    </g>
+    <text x="225" y="90" text-anchor="middle" class="lab">Throttle body</text><text x="225" y="110" text-anchor="middle">20 deg/s slew limit</text><text x="225" y="128" text-anchor="middle">0.1 s lag</text>
+    <text x="415" y="90" text-anchor="middle" class="lab">Intake manifold</text><text x="415" y="110" text-anchor="middle">air-flow map f(θ)</text><text x="415" y="128" text-anchor="middle">lag 0.12 s × 1000/rpm</text>
+    <text x="605" y="90" text-anchor="middle" class="lab">Port wall film</text><text x="605" y="110" text-anchor="middle">x = 0.30 wets the wall</text><text x="605" y="128" text-anchor="middle">evaporates, τ = 0.45 s</text>
+    <text x="865" y="90" text-anchor="middle" class="lab">Cylinder + lambda</text><text x="865" y="110" text-anchor="middle">AFR = air / fuel</text><text x="865" y="128" text-anchor="middle">sensor 0.1 s delay</text>
+    <text x="250" y="248" text-anchor="middle" class="lab">Air-path model</text><text x="250" y="267" text-anchor="middle">same map and lag</text>
+    <text x="525" y="248" text-anchor="middle" class="redt">Wall-film compensation</text><text x="525" y="267" text-anchor="middle">calibrated for x̂ = 0.28 (defect)</text>
+    <text x="800" y="248" text-anchor="middle" class="lab">PI trim</text><text x="800" y="267" text-anchor="middle">on sensed AFR error</text>
+    <g fill="none" stroke="var(--ink)" stroke-width="1.4">
+      <path d="M20 102H148" marker-end="url(#ar)"/><path d="M300 102H338" marker-end="url(#ar)"/>
+      <path d="M415 62V50H850V60" marker-end="url(#ar)"/><path d="M680 102H788" marker-end="url(#ar)"/>
+      <path d="M225 142V222" marker-end="url(#ar)"/><path d="M350 252H388" marker-end="url(#ar)"/>
+      <path d="M865 142V180H948V252H902" marker-end="url(#ar)"/><path d="M700 252H662" marker-end="url(#ar)"/>
+    </g>
+    <path d="M605 224V144" fill="none" stroke="var(--red)" stroke-width="1.8" marker-end="url(#arr)"/>
+    <text x="20" y="92">pedal</text><text x="20" y="124">THROTTLE</text>
+    <text x="233" y="190">throttle position</text><text x="613" y="190" class="redt">fuel command</text>
+    <text x="940" y="196" text-anchor="end">sensed AFR</text>
+    <text x="632" y="44" text-anchor="middle">air</text><text x="700" y="92">fuel</text>
+    <text x="857" y="160" text-anchor="end" class="lab">AFR output</text>
+  </svg></div>
+  <div class="cols" style="margin-top:26px">
+    <div>
+      <h3>The planted defect</h3>
+      <p>The controller injects extra fuel to make up for the fuel that sticks to the intake port wall, using its model of the wall film. That model is calibrated for <b>28 %</b> wall wetting, but the real port wets <b>30 %</b>. With the right calibration (<code>x_hat=0.30</code>, the SUT <code>fuel_injection_calibrated</code>) the air-fuel ratio stays at exactly 14.7. With the defect, every throttle change causes a short lean (tip-in) or rich (tip-out) swing, until the PI loop catches up.</p>
+      <h3>Inputs and output</h3>
+      <div class="scroll"><table class="stack key"><thead><tr><th>Name</th><th>stgem feature</th><th>Range</th></tr></thead><tbody>
+        <tr><td data-l="Name"><code>THROTTLE</code> input</td><td data-l="Feature">PiecewiseConstantSignal, 10 pieces of 5 s</td><td data-l="Range">8.8 to 70 deg</td></tr>
+        <tr><td data-l="Name"><code>ENGINE_SPEED</code> input</td><td data-l="Feature">Real</td><td data-l="Range">900 to 1100 rpm</td></tr>
+        <tr><td data-l="Name"><code>AFR</code> output</td><td data-l="Feature">Signal, every 0.05 s for 50 s</td><td data-l="Range">10 to 20</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <h3>One 10 ms step of the loop</h3>
+<pre><span class="kw">for</span> i <span class="kw">in</span> range(n):
+    plant.move_throttle(pedal[i])
+    fuel_cmd = controller.step(plant.sensors())
+    afr[i] = plant.inject(fuel_cmd)</pre>
+      <p class="muted" style="margin-top:10px">The controller reads the throttle position before deciding how much fuel to inject. That is why the plant step has two phases.</p>
+    </div>
+  </div>
+  <h3>Source: fuel_injection.py</h3>
+  <pre class="src" id="src-py"></pre>
+</div>
+</section>
+
+<section class="band" id="requirement" style="background:var(--code)">
+<div class="wrap">
+  <h2>2 · The requirement: keep the mixture within about 3 % of stoichiometric</h2>
+  <div class="stl" id="stl-text"></div>
+  <div class="cols">
+    <div>
+      <div class="scroll"><table class="key"><tbody>
+        <tr><td><code>always[11,50]</code></td><td>at every time from 11 s (after warm-up) to the end of the 50 s scenario</td></tr>
+        <tr><td><code>|AFR - 14.7|</code></td><td>the distance of the air-fuel ratio from stoichiometric 14.7</td></tr>
+        <tr><td><code>&lt; 0.455</code></td><td>stays below 0.455, about ±3.1 %</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <p>stgem scores each test by the <b>robustness</b> of this formula: how far the worst moment of the scenario is from breaking it. The library scales robustness to 0–1 using the output range, and 0 means falsified. The searches try to drive robustness down.</p>
+      <p>The tolerance is set so that most scenarios stay inside the band. Only some sequences of large throttle changes leave it, so a violation is hard to hit by chance.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="robot">
+<div class="wrap">
+  <h2>3 · The Robot Framework test</h2>
+  <p>The campaign is written in ordinary Robot Framework syntax with <code>STGEMLibrary</code>, the keyword library of <code>robotframework-stgem</code>. Behind <code>Run Test Search</code>, a stgem <code>TestSuiteGenerator</code> subclass (<code>RobotTestSuiteGenerator</code>) runs the search and reports each executed test to the Robot log. The test fails when a counterexample is found.</p>
+  <div class="cols">
+    <div>
+      <div class="scroll"><table class="key"><thead><tr><th>Keyword</th><th>What it does</th></tr></thead><tbody>
+        <tr><td><code>Use Python SUT</code></td><td>the annotated function <code>fuel_injection</code>; its argument and return annotations are the stgem features</td></tr>
+        <tr><td><code>Set Requirement</code></td><td><code>STLRobustness</code> goal</td></tr>
+        <tr><td><code>Set Search Strategy</code></td><td><code>Uniform</code>: uniform random sampling only; <code>OGAN    exploration=0.2</code>: uniform random for 20 % of the budget, then OGAN</td></tr>
+        <tr><td><code>Set Budget</code></td><td><code>ExecutionCount(n) &amp; WallTime(900)</code></td></tr>
+        <tr><td><code>Run Test</code></td><td>runs the SUT once on hand-picked inputs and evaluates the requirement; fails on a violation</td></tr>
+        <tr><td><code>Run Test Search</code></td><td>runs the search; stops at the first violation</td></tr>
+      </tbody></table></div>
+    </div>
+    <div>
+      <p>The suite follows a test session in three steps. First, three <b>hand-picked test cases</b> a test engineer might write, each one <code>Run Test</code> with a fixed throttle profile: steady cruise, a tip-in and tip-out, and full throttle followed by idle. All three stay inside the band, the last one only just. Then <b>random search</b> runs 300 simulations. Finally <b>OGAN</b> gets the same seed, budget and requirement, so it starts with the same <span class="v-shared"></span> random samples before it generates its own tests.</p>
+      <p class="muted">Each test's <code>[Documentation]</code> holds its expected status. <code>run_demo.sh</code> checks that with robotstatuschecker on a copy of the output, so the report itself keeps the real red and green.</p>
+    </div>
+  </div>
+  <h3>Source: fuel_injection.robot</h3>
+  <pre class="src" id="src-robot"></pre>
+</div>
+</section>
+
+<section class="band" id="results" style="background:var(--code)">
+<div class="wrap">
+  <h2>4 · Results: the same budget, a different outcome</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Test</th><th>Status</th><th>Search</th><th class="num">Runs</th><th>Message</th></tr></thead><tbody id="results-rows"></tbody></table></div>
+
+  <h3>The counterexample</h3>
+  <p>The input OGAN generated, simulation <span id="ce-idx"></span>: the requested throttle signal, 10 pieces of 5 s, at <b id="ce-speed"></b> rpm. <span id="ce-text"></span></p>
+  <div id="ce-plot" class="fig" role="img" aria-label="Counterexample: the requested throttle input signal, above the air-fuel ratio output leaving its tolerance band on the same time axis"></div>
+  <div class="legend"><span><i style="background:var(--ink);height:2.5px"></i>requested throttle (stgem input)</span><span><i style="background:var(--blue)"></i>throttle plate</span><span><i></i>air-fuel ratio (stgem output)</span><span><i style="background:var(--red)"></i>outside the band</span><span><i style="height:8px;background:var(--band);border:1px dashed var(--bandline)"></i>tolerance band, checked from 11 s</span></div>
+
+  <h3>Robustness of every simulation</h3>
+  <p id="rob-text"></p>
+  <div id="rob" class="fig" role="img" aria-label="Scaled robustness per simulation for OGAN and random search"></div>
+  <div class="legend"><span><i style="height:8px;width:8px;border-radius:50%;background:var(--ink)"></i>shared exploration, simulations 1–<span class="v-shared"></span></span><span><i style="height:8px;width:8px;border-radius:50%;background:var(--red)"></i>OGAN-generated tests</span><span><i style="height:8px;width:8px;border-radius:50%;background:var(--blue)"></i>random search</span></div>
+
+  <h3>The Robot Framework output</h3>
+  <p>These are the log and report Robot Framework produced in this simulation, unchanged. The log shows every executed test, the campaign summary and the robustness plot.</p>
+  <div class="links"><a href="robot/log.html">Open log.html</a><a href="robot/report.html">Open report.html</a></div>
+</div>
+</section>
+
+<section class="band" id="reproduce">
+<div class="wrap">
+  <h2>Reproduce it</h2>
+  <div class="cols">
+<pre>uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e ".[test]"
+./demo_fuel_injection/run_demo.sh
+open results/demo_fuel_injection/log.html</pre>
+    <p>The demo takes about 25 s on a laptop. It uses stgem 2.1.4 from PyPI (source: <a href="https://github.com/stgem2/stgem">github.com/stgem2/stgem</a>). The tests use seed <span class="v-seed"></span>. While designing the demo, 300-simulation campaigns over seeds 1 to 6 broke the requirement 5 times out of 6 with OGAN and once with random search.</p>
+  </div>
+</div>
+</section>
+
+<footer class="band"><div class="wrap">robotframework-stgem proof of concept · results from the run of __RUN_DATE__ · SUT model is a simplified, self-contained Python model, not the ARCH-COMP Simulink benchmark.</div></footer>
+
+<script>
+{
+const D = __DATA__;
+const SRC = {py: __PY__, robot: __ROBOT__};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+// --- source viewers with light highlighting
+const hlPy = line => {
+  const m = line.match(/^(.*?)(#.*)?$/); let code = esc(m[1]); const com = m[2] ? '<span class="cm">' + esc(m[2]) + '</span>' : '';
+  code = code.replace(/(&quot;&quot;&quot;|&quot;[^&]*?&quot;|&#39;[^&]*?&#39;)/g, '<span class="st">$1</span>');
+  code = code.replace(/\b(def|class|return|for|in|if|else|import|from|as|with|max|self)\b(?![^<]*>)/g, '<span class="kw">$1</span>');
+  return code + com;
+};
+const hlRobot = line => {
+  if (/^\*\*\*/.test(line)) return '<span class="sec">' + esc(line) + '</span>';
+  if (/^\s*#/.test(line)) return '<span class="cm">' + esc(line) + '</span>';
+  let s = esc(line).replace(/([$@&]\{[^}]*\})/g, '<span class="vr">$1</span>');
+  return s.replace(/^(\s+)(\[[A-Za-z]+\])/, '$1<span class="kw">$2</span>');
+};
+const view = (el, text, hl) => { el.innerHTML = text.replace(/\n$/, '').split('\n').map((l, i) => '<span class="ln">' + (i + 1) + '</span>' + hl(l)).join('\n'); };
+view($('src-py'), SRC.py, hlPy);
+view($('src-robot'), SRC.robot, hlRobot);
+$('stl-text').textContent = D.requirement;
+
+// --- results table
+const pill = st => `<span class="pill ${st === 'FAIL' ? 'fail' : 'pass'}">${esc(st)}</span>`;
+$('results-rows').innerHTML = D.tests.map(t => `<tr><td data-l="Test">${esc(t.name)}</td><td data-l="Status">${pill(t.status)}</td><td data-l="Search">${esc(t.search)}${t.role === 'calibrated' ? ', calibrated SUT' : ''}</td><td data-l="Runs" class="num">${t.executions}</td><td data-l="Message">${esc(t.message)}</td></tr>`).join('');
+
+const ce = D.counterexample, tol = D.tolerance, O = D.ogan, Rn = D.random;
+const ownOgan = O.first ? O.first - D.explore : 0;
+const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[n % 10] || 'th'));
+document.querySelectorAll('.v-shared').forEach(e => e.textContent = D.shared);
+document.querySelectorAll('.v-seed').forEach(e => e.textContent = D.seed);
+const robBest = Math.min(...Rn.rob);
+$('rob-text').textContent = `Lower is closer to a violation, and 0 is a violation. Simulations 1–${D.shared} are the shared uniform exploration (same seed). `
+  + (O.first ? `From simulation ${D.explore + 1} on, OGAN generates the tests; its ${nth(ownOgan)} one, simulation ${O.first}, breaks the requirement. ` : '')
+  + (Rn.first ? `Random search breaks it at simulation ${Rn.first}.` : `Random search spends all ${Rn.executions} simulations, and its best gets no lower than ${robBest.toFixed(4)}.`);
+const pk = ce.peak, st = pk.step;
+$('ce-text').textContent = `The violation peaks at ${pk.t.toFixed(1)} s, where the mixture is ${pk.rich ? 'rich' : 'lean'} (AFR ${pk.afr.toFixed(2)}). `
+  + (st ? `It follows the ${st.to < st.from ? 'tip-out' : 'tip-in'} at ${st.t} s from ${st.from} to ${st.to} deg: ${st.to < st.from ? 'the wall film evaporates into a cylinder whose fuel was not cut enough' : 'part of the extra fuel sticks to the wall instead of reaching the cylinder'}, and the miscalibrated compensation does not make up for it.` : '');
+$('ce-speed').textContent = Math.round(ce.speed);
+$('ce-idx').textContent = ce.idx;
+
+// --- chart helpers
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const lin = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+const path = (xs, ys) => xs.map((x, i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + ys[i].toFixed(1)).join('');
+
+function afrPanel(tr, W, top, h, L, R, opts) {
+  const x = lin(0, 50, L, W - R), y = lin(14.7 - 0.62, 14.7 + 0.62, top + h, top);
+  let s = '';
+  s += `<rect x="${x(11)}" y="${y(14.7 + tol)}" width="${x(50) - x(11)}" height="${y(14.7 - tol) - y(14.7 + tol)}" fill="var(--band)"/>`;
+  s += `<line x1="${x(11)}" x2="${x(50)}" y1="${y(14.7 + tol)}" y2="${y(14.7 + tol)}" stroke="var(--bandline)" stroke-dasharray="4 3"/><line x1="${x(11)}" x2="${x(50)}" y1="${y(14.7 - tol)}" y2="${y(14.7 - tol)}" stroke="var(--bandline)" stroke-dasharray="4 3"/>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(14.7)}" y2="${y(14.7)}" stroke="var(--rule)"/>`;
+  [14.2, 14.7, 15.2].forEach(v => s += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`);
+  s += `<text x="${x(11) + 6}" y="${y(14.7 + tol) - 7}">+${tol}</text><text x="${x(11) + 6}" y="${y(14.7 - tol) + 16}">−${tol}</text>`;
+  if (opts.warm) s += `<text x="${(x(0) + x(11)) / 2}" y="${top + 34}" text-anchor="middle">warm-up, not checked</text>`;
+  s += `<path d="${path(tr.t.map(x), tr.afr.map(y))}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  // segments outside the band in the checked window
+  let seg = [], segs = [];
+  tr.t.forEach((t, i) => { const out = t >= 11 && Math.abs(tr.afr[i] - 14.7) > tol; if (out) seg.push(i); else if (seg.length) { segs.push(seg); seg = []; } });
+  if (seg.length) segs.push(seg);
+  segs.forEach(g => { const a = Math.max(0, g[0] - 1), b = Math.min(tr.t.length - 1, g[g.length - 1] + 1); const idx = []; for (let i = a; i <= b; i++) idx.push(i); s += `<path d="${path(idx.map(i => x(tr.t[i])), idx.map(i => y(tr.afr[i])))}" fill="none" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/>`; });
+  if (opts.peak) {
+    let pi = 0, pv = 0; tr.t.forEach((t, i) => { const d = Math.abs(tr.afr[i] - 14.7); if (t >= 11 && d > pv) { pv = d; pi = i; } });
+    const px = x(tr.t[pi]), py = y(tr.afr[pi]);
+    s += `<circle cx="${px}" cy="${py}" r="5" fill="none" stroke="var(--red)" stroke-width="2"/>`;
+    const right = px < (W - R) * 0.62, tx = right ? px + 14 : px - 14, anchor = right ? 'start' : 'end';
+    s += `<text x="${tx}" y="${py + 26}" text-anchor="${anchor}" class="redt">${tr.t[pi].toFixed(1)} s: AFR ${tr.afr[pi].toFixed(2)}, off by ${pv.toFixed(4)} &gt; ${tol}</text>`;
+    if (ce.peak.step) s += `<text x="${tx}" y="${py + 44}" text-anchor="${anchor}">${ce.peak.rich ? 'rich' : 'lean'} after the ${ce.peak.step.to < ce.peak.step.from ? 'tip-out' : 'tip-in'} at ${ce.peak.step.t} s</text>`;
+  }
+  return s;
+}
+
+function robChart() {
+  const el = $('rob'), W = el.clientWidth, H = el.clientHeight, L = 44, R = 14, T = 12, B = 30;
+  const N = Math.max(D.budget, O.rob.length, Rn.rob.length), top = Math.max(0.3, Math.ceil(Math.max(...O.rob, ...Rn.rob) / 0.3) * 0.3);
+  const x = lin(1, N, L, W - R), y = lin(0, top, H - B, T);
+  let s = '<svg>';
+  for (let v = 0; v <= top + 1e-9; v += 0.3) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  s += `<rect x="${x(1)}" y="${T}" width="${x(D.shared + 0.5) - x(1)}" height="${H - B - T}" fill="var(--rule)" opacity=".45"/>`;
+  s += `<text x="${x((D.shared + 1) / 2)}" y="${T + 16}" text-anchor="middle">shared exploration</text>`;
+  const r = W < 520 ? 2.2 : 2.8;
+  Rn.rob.forEach((v, i) => { if (i >= D.shared) s += `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${r}" fill="var(--blue)" opacity=".7"/>`; });
+  O.rob.forEach((v, i) => { if (i >= D.shared) s += `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${r}" fill="var(--red)" opacity=".75"/>`; });
+  O.rob.slice(0, D.shared).forEach((v, i) => s += `<circle cx="${x(i + 1)}" cy="${y(v)}" r="${r}" fill="var(--ink)"/>`);
+  const bi = Rn.best - 1, bx = x(bi + 1), by = y(Rn.rob[bi]);
+  if (O.first) {
+    const ox = x(O.first), oy = y(O.rob[O.first - 1]), text = `OGAN, simulation ${O.first}: falsified`;
+    const w = text.length * 6.8 + 10;   // estimated label width at 13px
+    // keep the label clear of random search's best marker and its leader line:
+    // put it on the left of the point if there is room, otherwise above the random label
+    const clash = bx > ox - 12 && bx < ox + w + 12, left = (clash || ox > W * 0.7) && ox - w > L;
+    const lift = clash && !left ? 66 : 10;
+    s += `<circle cx="${ox}" cy="${oy}" r="6" fill="var(--red)"/>`;
+    if (lift > 10) s += `<line x1="${ox}" x2="${ox}" y1="${oy - 7}" y2="${oy - lift + 4}" stroke="var(--red)"/>`;
+    s += `<text x="${left ? ox - 10 : ox + 10}" y="${oy - lift}" text-anchor="${left ? 'end' : 'start'}" class="redt">${text}</text>`;
+  }
+  s += `<circle cx="${bx}" cy="${by}" r="5" fill="none" stroke="var(--blue)" stroke-width="2"/>`;
+  s += `<line x1="${bx}" x2="${bx}" y1="${by - 6}" y2="${by - 30}" stroke="var(--blue)"/>`;
+  s += `<text x="${bx > W * 0.7 ? bx - 10 : bx + 10}" y="${by - 36}" text-anchor="${bx > W * 0.7 ? 'end' : 'start'}" class="lab">random's best: ${Rn.rob[bi].toFixed(4)}, simulation ${bi + 1}</text>`;
+  [1, D.shared, Math.round(N / 3 / 50) * 50, Math.round(2 * N / 3 / 50) * 50, N].forEach((t, k) => { if (W >= 520 || k !== 2) s += `<text x="${x(t)}" y="${H - 8}" text-anchor="${t === N ? 'end' : 'middle'}">${t === N ? N + ' simulations' : t}</text>`; });
+  el.innerHTML = s + '</svg>';
+}
+
+function cePlot() {
+  const el = $('ce-plot'), W = el.clientWidth, H = el.clientHeight, L = 48, R = 14;
+  // top: the input; bottom: the output, on the same time axis
+  const top1 = 22, h1 = Math.round(H * 0.34), top2 = top1 + h1 + 44, h2 = H - top2 - 64;
+  const x = lin(0, 50, L, W - R), y = lin(0, 80, top1 + h1, top1);
+  let s = '<svg>';
+  // input: requested throttle signal (the stgem input) and the plate angle the engine got
+  s += `<text x="${L}" y="12" class="lab">Input: requested throttle, deg</text>`;
+  [0, 40, 80].forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`);
+  s += `<path d="${path(ce.t.map(x), ce.plate.map(y))}" fill="none" stroke="var(--blue)" stroke-width="1.6"/>`;
+  const px = [], py = []; ce.pedal.forEach((v, i) => { px.push(x(i * 5), x(i * 5 + 5)); py.push(y(v), y(v)); });
+  s += `<path d="${path(px, py)}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const labels = W >= 560;
+  ce.pedal.forEach((v, i) => {
+    s += `<circle cx="${x(i * 5 + 2.5)}" cy="${y(v)}" r="3" fill="var(--ink)"/>`;
+    if (labels) s += `<text x="${x(i * 5 + 2.5)}" y="${y(v) - 8}" text-anchor="middle" class="lab" style="font-size:12px">${v.toFixed(1)}</text>`;
+  });
+  // output: air-fuel ratio with its band, the out-of-band part in red and the violation point
+  s += `<text x="${L}" y="${top2 - 14}" class="lab">Output: air-fuel ratio</text>`;
+  s += afrPanel(ce, W, top2, h2, L, R, {peak: true, warm: true});
+  // the moment of the violation, across both panels
+  s += `<line x1="${x(ce.peak.t)}" x2="${x(ce.peak.t)}" y1="${top1}" y2="${top2 + h2}" stroke="var(--red)" stroke-width="1" stroke-dasharray="4 3"/>`;
+  for (let t = 0; t <= 50; t += (W < 520 ? 10 : 5)) s += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${t}${t === 50 ? ' s' : ''}</text>`;
+  el.innerHTML = s + '</svg>';
+}
+
+const draw = () => { robChart(); cePlot(); };
+const ro = new ResizeObserver(draw);
+['rob', 'ce-plot'].forEach(id => ro.observe($(id)));
+}
+</script>
