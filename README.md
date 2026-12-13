@@ -1,12 +1,13 @@
 # robotframework-stgem
 
 A Robot Framework keyword library for testing requirements of cyber-physical systems with
-[stgem](https://github.com/stgem2/stgem). A test names a system under test (SUT) and one
+[stgem](https://github.com/stgem2/stgem). Implemented by Claude Code.
+
+A test names a system under test (SUT) and one
 requirement in signal temporal logic (STL). It then either runs hand-picked inputs, or lets stgem
 search for an input that violates the requirement, with random sampling or a generative model
 such as OGAN. A violation fails the test, with the counterexample in the message.
 
-Keyword reference: [STGEMLibrary](https://stgem2.github.io/robotframework-stgem/STGEMLibrary.html).
 Demo: [validating a fuel injection controller](https://stgem2.github.io/robotframework-stgem/demo/).
 
 ```robot
@@ -72,6 +73,10 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -e ".[test]"
 ```
 
+## Robot Library Documentation
+
+[STGEMLibrary](https://stgem2.github.io/robotframework-stgem/) online documentation.
+
 ## Demo: validating a fuel injection controller
 
 ```sh
@@ -83,7 +88,7 @@ The SUT is a Python model of an engine's port fuel injection system with a misca
 controller. Three hand-picked test cases and 300 random simulations all keep the air-fuel ratio in
 its band; OGAN breaks the requirement at its 72nd simulation. See
 [demo_fuel_injection/README.md](https://github.com/stgem2/robotframework-stgem/blob/main/demo_fuel_injection/README.md);
-the results are also a web page in `website/`.
+the [results are here](https://stgem2.github.io/robotframework-stgem/demo/).
 
 ## Tests
 
@@ -105,19 +110,11 @@ the results are also a web page in `website/`.
 
 ## Notes and limitations
 
-- **Scaled robustness is clipped to 0** on a violation, so failure messages say "robustness 0"
-  rather than a negative margin.
-- **Output reals are clipped** to their declared range, because stgem raises on out-of-range
-  values. Make sure the range covers the requirement's threshold.
-- **Signal values in Robot** need item access: `${inputs}[THROTTLE][values]`.
-  `${inputs.THROTTLE.values}` returns the dictionary's `values` method.
+- **Output reals are clipped** to their declared range. Make sure the range covers the requirement's threshold.
 - **SUT errors:** `Use Keyword SUT` takes `on_sut_error=fail` (default), `skip` or `retry=N`.
   When `retry=N` runs out of retries, the test fails, as with `fail`.
 - **Environment variables:** `STGEM_SEED` overrides the seed and `STGEM_MAX_EXECUTIONS` caps the
   number of executions, without editing tests.
-- **Not implemented yet:** a Process SUT (a Robot keyword that uses `Run Process` already covers
-  it); writing executions after the first N at TRACE level (only the per-test progress lines
-  respect `log_executions`).
 
 ## License
 
